@@ -1,0 +1,5 @@
+name = "lean_to_rust"
+defaultTargets = ["Subjects"]
+
+[[lean_lib]]
+name = "Subjects"

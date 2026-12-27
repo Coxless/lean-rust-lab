@@ -35,15 +35,25 @@ Optional later extensions: `brent` (division + branchy convergence) and Kepler's
 
 Shared reference values, negative tests, and benchmark inputs live in [`common/`](common/) and are referenced by relative path (no copying).
 
-## Comparison Matrix (to be filled in)
+## Comparison Matrix (Measured)
 
 | Approach | Runtime perf & opt freedom | Rust idiomaticity | Setup / DX | Proof / check strength | Notes |
 |---|---|---|---|---|---|
-| `01-oracle` | TBD | TBD | TBD | TBD | Baseline |
-| `02-floatlib` | TBD | TBD | TBD | TBD | |
-| `03-hax-aeneas` | TBD | TBD | TBD | TBD | Test both `hax` and `Charon`+`Aeneas` |
-| `04-lean-to-rust` | TBD | TBD | TBD | TBD | Existing tooling only |
-| `05-kani` | TBD | TBD | TBD | TBD | Complement for edge cases |
+| [`01-oracle`](01-oracle/) | **Best (zero restriction)**: native FMA `poly_horner_fma` 2.56ns (deg 8), `sum_lanes4` 6.58ns (len 64) | **Best**: dependency-free pure Rust (`impl FnMut`, `midpoint`, `mul_add`, `chunks_exact`) | **Good**: Lean `4.37.1` build **0.96s**, zero deps | **Medium**: algebraic/invariant proofs (no `sorry`) + exact `Dyadic` oracle (58 checks, 8/8 neg caught). Rust↔Lean correspondence unproved | **Best baseline for hot-path numerical Rust** |
+| [`02-floatlib`](02-floatlib/) | **Best (zero restriction)**: Rust code completely decoupled | **Best**: same as `01-oracle` | **Heavy**: initial `lake update` **1m31s** + `lake build` **6m31s** (10,163 jobs). Incremental **4.48s** | **Strong (IEEE 754)**: `Binary64` + `float_decide` kernel-checks `-0.0`/`±1e-200`/`±5e-324`/cancellation/negative bugs (no `sorry`) | Upgrades `01-oracle` float assumptions to kernel proofs |
+| [`03-hax-aeneas`](03-hax-aeneas/) | **Blocked (`f64` unsupported)**: emits `sorry` stubs | **Very low**: `f64` literals/binops, early loop `return`, `#[derive(Debug)]` fail | **Hard**: pinned nightly (`rustc 1.102.0-nightly`), `--preset=aeneas` required | **Int-only**: control `sign_change_i64` extracts cleanly (0.32s); all `f64` functions fail | `hax 0.5.1` delegates Lean backend to `Charon`+`Aeneas`. Not viable for `f64` numerics yet |
+| [`04-lean-to-rust`](04-lean-to-rust/) | **Low (10–136x slower)**: `poly_horner` deg 8 = 162ns, `sum_naive` len 64 = 896ns | **Low**: 32 lines Lean → **5,623 lines** `unsafe` code (requires `Vec<f64>`, 1,424 warnings) | **Medium**: `leanfran v0.29.0` (Lean `4.35.0`), codegen **0.24s**. 66 Cargo deps | **Medium** (preserves Lean-side proofs) | Not dependency-free; `rt::Obj` boxing dominates runtime |
+| [`05-kani`](05-kani/) | **High (zero runtime cost)**: harnesses live in `#[cfg(kani)]` | **High**: checks `impl FnMut`, `midpoint`, slices without rewriting | **Good**: setup **36s**. `sign_change` **0.11s**, bounded loops **1–25s** | **Strong (edge cases)**: exhaustive across all $2^{128}$ `(f64, f64)` pairs for `sign_change` + auto counterexample for underflow bug | **Excellent complement to Lean proofs** for `f64` edges & panic freedom |
+
+## Conclusion
+
+For hot-path `f64` numerical code where FMA, Estrin, multi-lane accumulators, and SIMD freedom are essential, the strongest practical stack is a **hybrid workflow**:
+
+1. **[`01-oracle/`](01-oracle/)** as the main loop: dependency-free pure Rust with full optimization freedom, gated by an exact `Oracle.Dyadic` Lean 4 oracle.
+2. **[`02-floatlib/`](02-floatlib/)** to replace IEEE 754 assumptions with kernel-checked `Binary64` proofs (`float_decide`, no `sorry`).
+3. **[`05-kani/`](05-kani/)** as a fast complement for exhaustive `f64` edge-case checks (`sign_change` in 0.11s) and bounded memory/panic safety.
+
+In contrast, current **Rust→Lean extraction (`hax 0.5.1` / `Charon`+`Aeneas`)** fails on `f64` literals/operations, and **Lean→Rust codegen (`leanfran v0.29.0`)** introduces a runtime dependency and 10–136× slowdown on numerical loops.
 
 ## Guarantee Template
 
