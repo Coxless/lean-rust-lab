@@ -22,7 +22,7 @@
   - `lean/Main.lean` — `generated/kernels.rs` 生成 CLI
 - `lean-floatlib/` — Phase 4 用 `FloatLib`（`Binary64`）検証プロジェクト（コア `lean/` と分離してビルド高速性を維持）
   - `lean-floatlib/MiniFiatFloat.lean` — 同一の `MiniFiat.Expr` / `MiniFiat.SumIR` AST に対する `Binary64` 意味論と `float_decide` 証明（**`sorry` ゼロ・警告 0**）
-- `generated/kernels.rs` — 生成された pure Rust（**183 行、6,030 bytes**、外部依存 0、コード上の `unsafe` 0、警告 0）
+- `generated/kernels.rs` — 生成された pure Rust（**181 行、6,048 bytes**、外部依存 0、コード上の `unsafe` 0、警告 0）
 - `Cargo.toml` / `src/lib.rs` — 外部 crate 依存 0 の Rust パッケージ（再エクスポート＋単体テスト 5 件＋`#[cfg(kani)]` ハーネス 4 件）
 - `src/bin/eval_cli.rs` — 16 桁 hex `f64` / `bool` 評価 CLI
 - `src/bin/bench.rs` — `01-oracle` と同条件の Perf A / Perf B ベンチマーク
@@ -35,6 +35,8 @@
 cd lean && lake build && ./.lake/build/bin/mini_fiat ../generated/kernels.rs && cd ..
 
 # Phase 4: FloatLib (Binary64) 意味論検証（02-floatlib のビルド済みパッケージを再利用）
+# クリーン環境では初回 Mathlib ビルド（約 6 分半）を回避するため、先に 02-floatlib をビルドしてから以下でリンク可能:
+#   mkdir -p lean-floatlib/.lake && ln -s ../../../02-floatlib/lean/.lake/packages lean-floatlib/.lake/packages
 cd lean-floatlib && lake build && cd ..
 
 # Rust 単体テスト & リリースビルド
@@ -61,7 +63,7 @@ cargo kani --no-overflow-checks --harness check_poly_horner_no_panic --harness c
   - Kani: `kani-verifier 0.69.0`（`CBMC 6.11.0`, `CaDiCaL 3.0.0`）
 - **ビルド・生成・検証**:
   - Lean 4 コア `lake build`: **0.84s**（19 ジョブ、`sorry` 0、警告 0）
-  - コード生成（`mini_fiat` 実行）: **0.00s** → `generated/kernels.rs`（6,030 bytes / 183 行、コード上の `unsafe` 0、警告 0）
+  - コード生成（`mini_fiat` 実行）: **0.00s** → `generated/kernels.rs`（6,048 bytes / 181 行、コード上の `unsafe` 0、警告 0）
   - Lean 4 `lean-floatlib` `lake build`: **7.34s**（10,167 ジョブ、`02-floatlib` のビルド済み `.olean` を `.lake/packages` シンボリックリンクで再利用、`sorry` 0、警告 0）
   - Rust `cargo test`: **0.10s**（5/5 passed、警告 0）
   - Rust `cargo build --release`: **0.24s**（警告 0）

@@ -10,15 +10,23 @@ fn bench_fn<F: FnMut() -> f64>(label: &str, iters: usize, mut f: F) {
     }
     black_box(sink);
 
-    let start = Instant::now();
-    let mut acc = 0.0_f64;
-    for _ in 0..iters {
-        acc += f();
+    const SAMPLES: usize = 7;
+    let mut samples = [0.0_f64; SAMPLES];
+    for slot in &mut samples {
+        let start = Instant::now();
+        let mut acc = 0.0_f64;
+        for _ in 0..iters {
+            acc += f();
+        }
+        let elapsed = start.elapsed();
+        black_box(acc);
+        *slot = elapsed.as_nanos() as f64 / iters as f64;
     }
-    let elapsed = start.elapsed();
-    black_box(acc);
-    let ns_per_iter = elapsed.as_nanos() as f64 / iters as f64;
-    println!("{label:<32} {ns_per_iter:>10.2} ns/iter  (iters={iters})");
+    samples.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let median = samples[SAMPLES / 2];
+    let min = samples[0];
+    let max = samples[SAMPLES - 1];
+    println!("{label:<32} {median:>10.2} ns/iter  (median of {SAMPLES}, range {min:.2}-{max:.2}, iters={iters})");
 }
 
 fn make_poly_9() -> [f64; 9] {

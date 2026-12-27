@@ -1,8 +1,8 @@
-# pure Rust (`f64`) × Lean 4 の 5 方式を横並びで実測比較した — 実行性能と最適化の自由度を中心に
+# pure Rust (`f64`) × Lean 4 の 6 方式を横並びで実測比較した — 実行性能と最適化の自由度を中心に
 
 数値計算のホットパスを **pure Rust（`f64`）** で書きたい。同時に、Lean 4 などの形式検証を使って正しさを高めたい。しかし実際の現場で問題になるのは「**FMA、Estrin 法、4 レーン・アキュムレータ分割、SIMD などの細かい最適化の自由度がどれだけ残るか？**」です。
 
-本記事は、同じ 4 つの数値計算題材に対して **5 つのアプローチをすべて独立ディレクトリで実機検証した** [`lean-rust-lab`](README.ja.md) の技術レポートです。成功した点だけでなく、**抽出エラー・警告爆発・100 倍超の速度低下・計測上の罠**まで正直にまとめました。
+本記事は、同じ 4 つの数値計算題材に対して **6 つのアプローチをすべて独立ディレクトリで実機検証した** [`lean-rust-lab`](README.ja.md) の技術レポートです。成功した点だけでなく、**抽出エラー・警告爆発・100 倍超の速度低下・計測上の罠**まで正直にまとめました。
 
 ---
 
@@ -28,14 +28,14 @@
 
 ---
 
-## 2. 結論サマリー（4 題材 × 5 方式）
+## 2. 結論サマリー（4 題材 × 6 方式）
 
-| 題材 | `01-oracle` | `02-floatlib` | `03-hax-aeneas` | `04-lean-to-rust` | `05-kani` |
-|---|---|---|---|---|---|
-| `sign_change` | ○（`Int` 証明＋`Dyadic`/`Float` 照合） | ○（具体値 `float_decide`） | ×（`f64` 定数で失敗。対照 `i64` は ○） | ○（生成・実行可。低速） | ○（全 $2^{128}$ ペア網羅、0.11s） |
-| `bisect` | ○（`Int` 不変量証明＋オラクル） | ×（未実装） | ×（ループ早期 `return` 未対応） | ×（高階クロージャ未検証） | △（`\|x\| x`, `max_iter <= 4` のみ） |
-| `poly_eval` | ○（Horner/Estrin, FMA 有無＋`Int` 証明） | △（Horner/FMA の具体値 `float_decide`） | ×（`f64` 定数で失敗） | △（Horner のみ。9〜63x 低速） | △（有界長・パニック不在のみ） |
-| `sum_dot` | ○（naive/Neumaier/lanes4＋`Int` 証明） | △（sum 具体値 `float_decide`＋`add_eq_spec`） | ×（`f64` 定数で失敗） | △（sum のみ。14〜142x 低速） | △（有界長・長さ検査のみ） |
+| 題材 | `01-oracle` | `02-floatlib` | `03-hax-aeneas` | `04-lean-to-rust` | `05-kani` | `06-mini-fiat-ir` |
+|---|---|---|---|---|---|---|
+| `sign_change` | ○（`Int` 証明＋`Dyadic`/`Float` 照合） | ○（具体値 `float_decide`） | ×（`f64` 定数で失敗。対照 `i64` は ○） | ○（生成・実行可。低速） | ○（全 $2^{128}$ ペア網羅、0.11s） | ○（`Int`＋`FloatLib`＋Kani 全 $2^{128}$ ペア 0.043s） |
+| `bisect` | ○（`Int` 不変量証明＋オラクル） | ×（未実装） | ×（ループ早期 `return` 未対応） | ×（高階クロージャ未検証） | △（`\|x\| x`, `max_iter <= 4` のみ） | ×（対象外） |
+| `poly_eval` | ○（Horner/Estrin, FMA 有無＋`Int` 証明） | △（Horner/FMA の具体値 `float_decide`） | ×（`f64` 定数で失敗） | △（Horner のみ。9〜63x 低速） | △（有界長・パニック不在のみ） | ○（Horner/FMA 固定 & ループ＋`Int`＋`FloatLib`＋Kani） |
+| `sum_dot` | ○（naive/Neumaier/lanes4＋`Int` 証明） | △（sum 具体値 `float_decide`＋`add_eq_spec`） | ×（`f64` 定数で失敗） | △（sum のみ。14〜142x 低速） | △（有界長・長さ検査のみ） | △（sum 4 変種＋`Int`＋`FloatLib`＋Kani。`dot` 未実装） |
 
 現時点で **pure Rust `f64` の最適化自由度を失わずに厳密性を確保する最適解は、単一方式ではなく以下のハイブリッド構成** です。
 
@@ -157,7 +157,7 @@ Kani `0.69.0`（CBMC `6.11.0`）は `sign_change` の全 $2^{128}$ ペアを **0
 
 ### 将来の見通し：`06-mini-fiat-ir` の方向になるかもしれない
 
-その後の追加実験 [`06-mini-fiat-ir/`](06-mini-fiat-ir/README.md) では、数値カーネル専用の極小 GADT IR から証明（`Int`＋`FloatLib` `Binary64`）と依存ゼロ・`unsafe` ゼロの pure Rust（**183 行**）を直接生成し、`01-oracle` 比 **`poly_eval` 0.67x〜1.05x、`sum_neumaier_lanes4` 0.85x〜0.94x** の速度を確認できました（`CodegenRust.lean` の健全性と任意長の丸め誤差境界は未証明）。
+その後の追加実験 [`06-mini-fiat-ir/`](06-mini-fiat-ir/README.md) では、数値カーネル専用の極小 GADT IR から証明（`Int`＋`FloatLib` `Binary64`）と依存ゼロ・`unsafe` ゼロの pure Rust（**181 行**）を直接生成し、`01-oracle` 比 **`poly_eval` 0.67x〜1.05x、`sum_neumaier_lanes4` 0.85x〜0.94x** の速度を確認できました（`CodegenRust.lean` の健全性と任意長の丸め誤差境界は未証明）。
 
 「厳密保証」と「実行速度」のトレードオフは専用 IR によってほぼ回避でき、残る課題は主に **IR 拡張・証明・試行錯誤のコスト** です。今後、AI エージェントや検証ツール（`FloatLib`・`Kani`・書き換え探索など）の進歩によってそのコストが下がれば、業界全体で定着している「特化 IR からのコード生成」と合流する形で、**外側の制御・API 層は通常の pure Rust（＋ `Kani` / テスト）のまま、内側のホットカーネルは `06-mini-fiat-ir` のような専用 IR から検証済み pure Rust を生成する**、という方向になっていくかもしれません。
 

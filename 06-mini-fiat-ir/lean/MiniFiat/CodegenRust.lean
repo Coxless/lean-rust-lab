@@ -29,49 +29,64 @@ def toHex16 (v : UInt64) : String :=
       go k' (acc ++ [hexDigit nib])
   String.ofList (go 16 [])
 
+/-- Replace a variable name according to a binding table (falls back to the original name). -/
+private def lookupVar (env : List (String × String)) (name : String) : String :=
+  match env.find? (fun p => p.1 == name) with
+  | some (_, v) => v
+  | none => name
+
 mutual
-/-- Emit a pure Rust expression string from `Expr .f64`. -/
-def emitExprRust : Expr .f64 → String
-  | .var name .f64 => name
+/-- Emit a pure Rust expression string from `Expr .f64` with explicit variable renaming. -/
+def emitExprRustWith (env : List (String × String)) : Expr .f64 → String
+  | .var name .f64 => lookupVar env name
   | .litF64 bits => s!"f64::from_bits(0x{toHex16 bits}_u64)"
   | .coeff i => s!"coeffs[{i}]"
-  | .addF64 a b => s!"({emitExprRust a} + {emitExprRust b})"
-  | .subF64 a b => s!"({emitExprRust a} - {emitExprRust b})"
-  | .mulF64 a b => s!"({emitExprRust a} * {emitExprRust b})"
-  | .fmaF64 a b c => s!"({emitExprRust a}).mul_add({emitExprRust b}, {emitExprRust c})"
-  | .absF64 a => s!"({emitExprRust a}).abs()"
-  | .ifF64 cond t e => s!"(if {emitBoolRustTop cond} \{ {emitExprRustTop t} } else \{ {emitExprRustTop e} })"
+  | .addF64 a b => s!"({emitExprRustWith env a} + {emitExprRustWith env b})"
+  | .subF64 a b => s!"({emitExprRustWith env a} - {emitExprRustWith env b})"
+  | .mulF64 a b => s!"({emitExprRustWith env a} * {emitExprRustWith env b})"
+  | .fmaF64 a b c => s!"({emitExprRustWith env a}).mul_add({emitExprRustWith env b}, {emitExprRustWith env c})"
+  | .absF64 a => s!"({emitExprRustWith env a}).abs()"
+  | .ifF64 cond t e => s!"(if {emitBoolRustTopWith env cond} \{ {emitExprRustTopWith env t} } else \{ {emitExprRustTopWith env e} })"
   | .foldSliceF64 _ _ _ _ _ => panic! "foldSliceF64 must be emitted as a function body"
 
 /-- Emit a pure Rust expression string from `Expr .f64` without outer parentheses at top level. -/
-def emitExprRustTop : Expr .f64 → String
-  | .addF64 a b => s!"{emitExprRust a} + {emitExprRust b}"
-  | .subF64 a b => s!"{emitExprRust a} - {emitExprRust b}"
-  | .mulF64 a b => s!"{emitExprRust a} * {emitExprRust b}"
-  | .ifF64 cond t e => s!"if {emitBoolRustTop cond} \{ {emitExprRustTop t} } else \{ {emitExprRustTop e} }"
-  | e => emitExprRust e
+def emitExprRustTopWith (env : List (String × String)) : Expr .f64 → String
+  | .addF64 a b => s!"{emitExprRustWith env a} + {emitExprRustWith env b}"
+  | .subF64 a b => s!"{emitExprRustWith env a} - {emitExprRustWith env b}"
+  | .mulF64 a b => s!"{emitExprRustWith env a} * {emitExprRustWith env b}"
+  | .ifF64 cond t e => s!"if {emitBoolRustTopWith env cond} \{ {emitExprRustTopWith env t} } else \{ {emitExprRustTopWith env e} }"
+  | e => emitExprRustWith env e
 
-/-- Emit a pure Rust boolean expression string from `Expr .bool`. -/
-def emitBoolRust : Expr .bool → String
-  | .var name .bool => name
-  | .ltF64 a b => s!"({emitExprRust a} < {emitExprRust b})"
-  | .gtF64 a b => s!"({emitExprRust a} > {emitExprRust b})"
-  | .geF64 a b => s!"({emitExprRust a} >= {emitExprRust b})"
-  | .isSignNeg a => s!"({emitExprRust a}).is_sign_negative()"
-  | .andBool a b => s!"({emitBoolRust a} && {emitBoolRust b})"
-  | .orBool a b => s!"({emitBoolRust a} || {emitBoolRust b})"
-  | .xorBool a b => s!"({emitBoolRust a} != {emitBoolRust b})"
+/-- Emit a pure Rust boolean expression string from `Expr .bool` with explicit variable renaming. -/
+def emitBoolRustWith (env : List (String × String)) : Expr .bool → String
+  | .var name .bool => lookupVar env name
+  | .ltF64 a b => s!"({emitExprRustWith env a} < {emitExprRustWith env b})"
+  | .gtF64 a b => s!"({emitExprRustWith env a} > {emitExprRustWith env b})"
+  | .geF64 a b => s!"({emitExprRustWith env a} >= {emitExprRustWith env b})"
+  | .isSignNeg a => s!"({emitExprRustWith env a}).is_sign_negative()"
+  | .andBool a b => s!"({emitBoolRustWith env a} && {emitBoolRustWith env b})"
+  | .orBool a b => s!"({emitBoolRustWith env a} || {emitBoolRustWith env b})"
+  | .xorBool a b => s!"({emitBoolRustWith env a} != {emitBoolRustWith env b})"
 
 /-- Emit a pure Rust boolean expression string without outer parentheses at top level. -/
-def emitBoolRustTop : Expr .bool → String
-  | .ltF64 a b => s!"{emitExprRust a} < {emitExprRust b}"
-  | .gtF64 a b => s!"{emitExprRust a} > {emitExprRust b}"
-  | .geF64 a b => s!"{emitExprRust a} >= {emitExprRust b}"
-  | .andBool a b => s!"{emitBoolRust a} && {emitBoolRust b}"
-  | .orBool a b => s!"{emitBoolRust a} || {emitBoolRust b}"
-  | .xorBool a b => s!"{emitBoolRust a} != {emitBoolRust b}"
-  | e => emitBoolRust e
+def emitBoolRustTopWith (env : List (String × String)) : Expr .bool → String
+  | .ltF64 a b => s!"{emitExprRustWith env a} < {emitExprRustWith env b}"
+  | .gtF64 a b => s!"{emitExprRustWith env a} > {emitExprRustWith env b}"
+  | .geF64 a b => s!"{emitExprRustWith env a} >= {emitExprRustWith env b}"
+  | .andBool a b => s!"{emitBoolRustWith env a} && {emitBoolRustWith env b}"
+  | .orBool a b => s!"{emitBoolRustWith env a} || {emitBoolRustWith env b}"
+  | .xorBool a b => s!"{emitBoolRustWith env a} != {emitBoolRustWith env b}"
+  | e => emitBoolRustWith env e
 end
+
+/-- Emit a pure Rust expression string from `Expr .f64` (identity renaming). -/
+abbrev emitExprRust := emitExprRustWith []
+/-- Emit a pure Rust expression string without outer parentheses (identity renaming). -/
+abbrev emitExprRustTop := emitExprRustTopWith []
+/-- Emit a pure Rust boolean expression string (identity renaming). -/
+abbrev emitBoolRust := emitBoolRustWith []
+/-- Emit a pure Rust boolean expression string without outer parentheses (identity renaming). -/
+abbrev emitBoolRustTop := emitBoolRustTopWith []
 
 mutual
 /-- Check whether an expression references any polynomial coefficient. -/
@@ -171,8 +186,13 @@ def emitSumFn (fnName : String) (ir : SumIR) : String :=
     s!"    }\n" ++
     s!"    {accName}\n" ++
     s!"}\n"
-  | .lanes4 init _step =>
+  | .lanes4 init step =>
     let z := emitExprRustTop init
+    let s0 := emitExprRustTopWith [("acc", "a0"), ("x", "c[0]")] step
+    let s1 := emitExprRustTopWith [("acc", "a1"), ("x", "c[1]")] step
+    let s2 := emitExprRustTopWith [("acc", "a2"), ("x", "c[2]")] step
+    let s3 := emitExprRustTopWith [("acc", "a3"), ("x", "c[3]")] step
+    let st := emitExprRustTopWith [("acc", "tail"), ("x", "x")] step
     s!"#[inline]\npub fn {fnName}(xs: &[f64]) -> f64 \{\n" ++
     s!"    let mut a0 = {z};\n" ++
     s!"    let mut a1 = {z};\n" ++
@@ -181,20 +201,22 @@ def emitSumFn (fnName : String) (ir : SumIR) : String :=
     s!"    let chunks = xs.chunks_exact(4);\n" ++
     s!"    let rem = chunks.remainder();\n" ++
     s!"    for c in chunks \{\n" ++
-    s!"        a0 += c[0];\n" ++
-    s!"        a1 += c[1];\n" ++
-    s!"        a2 += c[2];\n" ++
-    s!"        a3 += c[3];\n" ++
+    s!"        a0 = {s0};\n" ++
+    s!"        a1 = {s1};\n" ++
+    s!"        a2 = {s2};\n" ++
+    s!"        a3 = {s3};\n" ++
     s!"    }\n" ++
     s!"    let mut tail = {z};\n" ++
     s!"    for &x in rem \{\n" ++
-    s!"        tail += x;\n" ++
+    s!"        tail = {st};\n" ++
     s!"    }\n" ++
     s!"    (a0 + a1) + (a2 + a3) + tail\n" ++
     s!"}\n"
   | .neumaier 4 tExpr cDelta =>
-    let tStr := emitExprRustTop tExpr
-    let cStr := emitExprRustTop cDelta
+    let tLane := emitExprRustTopWith [("s", "sv[lane]"), ("x", "ch[lane]")] tExpr
+    let cLane := emitExprRustTopWith [("s", "sv[lane]"), ("x", "ch[lane]"), ("t", "t")] cDelta
+    let tScalar := emitExprRustTopWith [("s", "s"), ("x", "x")] tExpr
+    let cScalar := emitExprRustTopWith [("s", "s"), ("x", "x"), ("t", "t")] cDelta
     let z := emitExprRustTop (.litF64 0)
     s!"#[inline]\npub fn {fnName}(xs: &[f64]) -> f64 \{\n" ++
     s!"    let mut sv = [{z}; 4];\n" ++
@@ -203,10 +225,8 @@ def emitSumFn (fnName : String) (ir : SumIR) : String :=
     s!"    let rem = chunks.remainder();\n" ++
     s!"    for ch in chunks \{\n" ++
     s!"        for lane in 0..4 \{\n" ++
-    s!"            let s = sv[lane];\n" ++
-    s!"            let x = ch[lane];\n" ++
-    s!"            let t = {tStr};\n" ++
-    s!"            cv[lane] += {cStr};\n" ++
+    s!"            let t = {tLane};\n" ++
+    s!"            cv[lane] += {cLane};\n" ++
     s!"            sv[lane] = t;\n" ++
     s!"        }\n" ++
     s!"    }\n" ++
@@ -214,35 +234,35 @@ def emitSumFn (fnName : String) (ir : SumIR) : String :=
     s!"    let mut c = {z};\n" ++
     s!"    for lane in 0..4 \{\n" ++
     s!"        for x in [sv[lane], cv[lane]] \{\n" ++
-    s!"            let t = {tStr};\n" ++
-    s!"            c += {cStr};\n" ++
+    s!"            let t = {tScalar};\n" ++
+    s!"            c += {cScalar};\n" ++
     s!"            s = t;\n" ++
     s!"        }\n" ++
     s!"    }\n" ++
     s!"    for &x in rem \{\n" ++
-    s!"        let t = {tStr};\n" ++
-    s!"        c += {cStr};\n" ++
+    s!"        let t = {tScalar};\n" ++
+    s!"        c += {cScalar};\n" ++
     s!"        s = t;\n" ++
     s!"    }\n" ++
     s!"    s + c\n" ++
     s!"}\n"
   | .neumaier _ tExpr cDelta =>
-    let tStr := emitExprRustTop tExpr
-    let cStr := emitExprRustTop cDelta
+    let tScalar := emitExprRustTopWith [("s", "s"), ("x", "x")] tExpr
+    let cScalar := emitExprRustTopWith [("s", "s"), ("x", "x"), ("t", "t")] cDelta
     let z := emitExprRustTop (.litF64 0)
     s!"#[inline]\npub fn {fnName}(xs: &[f64]) -> f64 \{\n" ++
     s!"    let mut s = {z};\n" ++
     s!"    let mut c = {z};\n" ++
     s!"    for &x in xs \{\n" ++
-    s!"        let t = {tStr};\n" ++
-    s!"        c += {cStr};\n" ++
+    s!"        let t = {tScalar};\n" ++
+    s!"        c += {cScalar};\n" ++
     s!"        s = t;\n" ++
     s!"    }\n" ++
     s!"    s + c\n" ++
     s!"}\n"
 
 /-- Generate the full `generated/kernels.rs` file (Phase 1 fixed-degree + Phase 2 loops & `sign_change` + Phase 3 `sum_dot`). -/
-def generatePhase1Rust : String :=
+def generateRustKernels : String :=
   let header :=
     "//! AUTO-GENERATED by `06-mini-fiat-ir/lean` (MiniFiat.CodegenRust).\n" ++
     "//! Do not edit by hand. Zero external dependencies, zero `unsafe`.\n\n"

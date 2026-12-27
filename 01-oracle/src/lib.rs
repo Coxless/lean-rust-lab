@@ -73,7 +73,7 @@ pub fn bisect(
             iterations: 0,
         });
     }
-    let mut fb = f(b);
+    let fb = f(b);
     if fb == 0.0 {
         return Ok(Root {
             x: b,
@@ -103,7 +103,6 @@ pub fn bisect(
         }
         if sign_change(fa, fm) {
             b = m;
-            fb = fm;
         } else {
             a = m;
             fa = fm;
@@ -111,14 +110,13 @@ pub fn bisect(
         let half_width = (b - a).abs() * 0.5;
         if half_width <= options.tol || (m == a && m == b) {
             let root_x = a.midpoint(b);
-            let root_fx = f(root_x);
+            let root_fx = if root_x == m { fm } else { f(root_x) };
             return Ok(Root {
                 x: root_x,
                 fx: root_fx,
                 iterations: iter,
             });
         }
-        let _ = fb;
     }
 
     Err(Error::MaxIter)
@@ -163,67 +161,13 @@ pub fn poly_horner_fma(coeffs: &[f64], x: f64) -> f64 {
     acc
 }
 
-/// Estrin's method (no FMA) for higher ILP by pairing terms and squaring `x`.
 #[inline]
-pub fn poly_estrin(coeffs: &[f64], x: f64) -> f64 {
-    if coeffs.is_empty() {
-        return 0.0;
-    }
-    if coeffs.len() == 1 {
-        return coeffs[0];
-    }
-    // Small-stack fixed buffer avoids heap allocation for typical degrees (<= 64).
-    const STACK_CAP: usize = 64;
-    if coeffs.len() <= STACK_CAP {
-        let mut buf = [0.0_f64; STACK_CAP];
-        let mut len = 0;
-        let mut xp = x;
-        let mut i = 0;
-        while i + 1 < coeffs.len() {
-            buf[len] = coeffs[i] + coeffs[i + 1] * xp;
-            len += 1;
-            i += 2;
-        }
-        if i < coeffs.len() {
-            buf[len] = coeffs[i];
-            len += 1;
-        }
-        xp = xp * xp;
-        while len > 1 {
-            let mut next_len = 0;
-            let mut j = 0;
-            while j + 1 < len {
-                buf[next_len] = buf[j] + buf[j + 1] * xp;
-                next_len += 1;
-                j += 2;
-            }
-            if j < len {
-                buf[next_len] = buf[j];
-                next_len += 1;
-            }
-            len = next_len;
-            xp = xp * xp;
-        }
-        return buf[0];
-    }
-    // Heap fallback for large degrees.
-    let mut buf = Vec::with_capacity(coeffs.len().div_ceil(2));
-    let mut xp = x;
-    let mut i = 0;
-    while i + 1 < coeffs.len() {
-        buf.push(coeffs[i] + coeffs[i + 1] * xp);
-        i += 2;
-    }
-    if i < coeffs.len() {
-        buf.push(coeffs[i]);
-    }
-    xp = xp * xp;
-    let mut len = buf.len();
+fn estrin_reduce_buf(buf: &mut [f64], mut len: usize, mut xp: f64, combine: impl Fn(f64, f64, f64) -> f64) -> f64 {
     while len > 1 {
         let mut next_len = 0;
         let mut j = 0;
         while j + 1 < len {
-            buf[next_len] = buf[j] + buf[j + 1] * xp;
+            buf[next_len] = combine(buf[j], buf[j + 1], xp);
             next_len += 1;
             j += 2;
         }
@@ -237,23 +181,22 @@ pub fn poly_estrin(coeffs: &[f64], x: f64) -> f64 {
     buf[0]
 }
 
-/// Estrin's method using `f64::mul_add` (FMA).
 #[inline]
-pub fn poly_estrin_fma(coeffs: &[f64], x: f64) -> f64 {
+fn poly_estrin_with(coeffs: &[f64], x: f64, combine: impl Fn(f64, f64, f64) -> f64) -> f64 {
     if coeffs.is_empty() {
         return 0.0;
     }
     if coeffs.len() == 1 {
         return coeffs[0];
     }
+    // Small-stack fixed buffer avoids heap allocation for typical degrees (<= 64).
     const STACK_CAP: usize = 64;
     if coeffs.len() <= STACK_CAP {
         let mut buf = [0.0_f64; STACK_CAP];
         let mut len = 0;
-        let mut xp = x;
         let mut i = 0;
         while i + 1 < coeffs.len() {
-            buf[len] = coeffs[i + 1].mul_add(xp, coeffs[i]);
+            buf[len] = combine(coeffs[i], coeffs[i + 1], x);
             len += 1;
             i += 2;
         }
@@ -261,52 +204,32 @@ pub fn poly_estrin_fma(coeffs: &[f64], x: f64) -> f64 {
             buf[len] = coeffs[i];
             len += 1;
         }
-        xp = xp * xp;
-        while len > 1 {
-            let mut next_len = 0;
-            let mut j = 0;
-            while j + 1 < len {
-                buf[next_len] = buf[j + 1].mul_add(xp, buf[j]);
-                next_len += 1;
-                j += 2;
-            }
-            if j < len {
-                buf[next_len] = buf[j];
-                next_len += 1;
-            }
-            len = next_len;
-            xp = xp * xp;
-        }
-        return buf[0];
+        return estrin_reduce_buf(&mut buf, len, x * x, combine);
     }
+    // Heap fallback for large degrees.
     let mut buf = Vec::with_capacity(coeffs.len().div_ceil(2));
-    let mut xp = x;
     let mut i = 0;
     while i + 1 < coeffs.len() {
-        buf.push(coeffs[i + 1].mul_add(xp, coeffs[i]));
+        buf.push(combine(coeffs[i], coeffs[i + 1], x));
         i += 2;
     }
     if i < coeffs.len() {
         buf.push(coeffs[i]);
     }
-    xp = xp * xp;
-    let mut len = buf.len();
-    while len > 1 {
-        let mut next_len = 0;
-        let mut j = 0;
-        while j + 1 < len {
-            buf[next_len] = buf[j + 1].mul_add(xp, buf[j]);
-            next_len += 1;
-            j += 2;
-        }
-        if j < len {
-            buf[next_len] = buf[j];
-            next_len += 1;
-        }
-        len = next_len;
-        xp = xp * xp;
-    }
-    buf[0]
+    let len = buf.len();
+    estrin_reduce_buf(&mut buf, len, x * x, combine)
+}
+
+/// Estrin's method (no FMA) for higher ILP by pairing terms and squaring `x`.
+#[inline]
+pub fn poly_estrin(coeffs: &[f64], x: f64) -> f64 {
+    poly_estrin_with(coeffs, x, |a, b, xp| a + b * xp)
+}
+
+/// Estrin's method using `f64::mul_add` (FMA).
+#[inline]
+pub fn poly_estrin_fma(coeffs: &[f64], x: f64) -> f64 {
+    poly_estrin_with(coeffs, x, |a, b, xp| b.mul_add(xp, a))
 }
 
 /// Intentionally broken variant: evaluates coefficients in reversed order.

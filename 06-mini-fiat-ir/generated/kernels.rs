@@ -126,14 +126,14 @@ pub fn sum_lanes4(xs: &[f64]) -> f64 {
     let chunks = xs.chunks_exact(4);
     let rem = chunks.remainder();
     for c in chunks {
-        a0 += c[0];
-        a1 += c[1];
-        a2 += c[2];
-        a3 += c[3];
+        a0 = a0 + c[0];
+        a1 = a1 + c[1];
+        a2 = a2 + c[2];
+        a3 = a3 + c[3];
     }
     let mut tail = f64::from_bits(0x0000000000000000_u64);
     for &x in rem {
-        tail += x;
+        tail = tail + x;
     }
     (a0 + a1) + (a2 + a3) + tail
 }
@@ -158,10 +158,8 @@ pub fn sum_neumaier_lanes4(xs: &[f64]) -> f64 {
     let rem = chunks.remainder();
     for ch in chunks {
         for lane in 0..4 {
-            let s = sv[lane];
-            let x = ch[lane];
-            let t = s + x;
-            cv[lane] += if (s).abs() >= (x).abs() { (s - t) + x } else { (x - t) + s };
+            let t = sv[lane] + ch[lane];
+            cv[lane] += if (sv[lane]).abs() >= (ch[lane]).abs() { (sv[lane] - t) + ch[lane] } else { (ch[lane] - t) + sv[lane] };
             sv[lane] = t;
         }
     }

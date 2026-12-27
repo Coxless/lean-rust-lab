@@ -84,4 +84,4 @@ cargo run --release
 2. **Lean バージョン固定**: `leanfran v0.29.0` は `Lean 4.35.0` 専用で、`01-oracle` (`4.37.1`) や `02-floatlib` (`4.37.0`) と異なるツールチェーンが必要だった。
 3. **`--search-path` 必須**: `lake build` 後に `--search-path .lake/build/lib/lean` を明示しないと `leanfran: no .olean for Subjects in the search path`（終了コード 254）で失敗した。
 4. **Rust 2024 警告爆発**: 生成コードに対して `unsafe_op_in_unsafe_fn` 警告が **1,424 件**発生した。
-5. **性能差が最大 136 倍**: 数値計算ホットパス（特に SIMD / FMA / アキュムレータ分割が効く題材）にはそのまま採用できない。
+5. **性能差が最大 141.6 倍**: 数値計算ホットパス（特に SIMD / FMA / アキュムレータ分割が効く題材）にはそのまま採用できない。
