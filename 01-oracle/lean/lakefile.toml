@@ -1,0 +1,9 @@
+name = "oracle"
+defaultTargets = ["oracle"]
+
+[[lean_lib]]
+name = "Oracle"
+
+[[lean_exe]]
+name = "oracle"
+root = "Main"

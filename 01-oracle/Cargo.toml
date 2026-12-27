@@ -1,0 +1,21 @@
+[package]
+name = "oracle-baseline"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "oracle_baseline"
+path = "src/lib.rs"
+
+[[bin]]
+name = "bench"
+path = "src/bin/bench.rs"
+
+[[bin]]
+name = "eval_cli"
+path = "src/bin/eval_cli.rs"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

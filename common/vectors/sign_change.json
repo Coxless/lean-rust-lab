@@ -1,5 +1,5 @@
 {
-  "description": "Shared reference and negative test vectors for sign_change(u: f64, v: f64) -> bool. Semantics: true iff u and v are both finite non-zero (wait: note strict sign change: (u < 0 && v > 0) || (u > 0 && v < 0), excluding NaN; +/-Inf treated by sign comparison).",
+  "description": "Shared reference and negative test vectors for sign_change(u: f64, v: f64) -> bool. Semantics: strict sign change ((u < 0.0 && v > 0.0) || (u > 0.0 && v < 0.0)); returns false for 0.0, -0.0, and NaN, and compares +/-Inf by sign.",
   "spec": "u != 0 && v != 0 && !u.is_nan() && !v.is_nan() && (u.is_sign_negative() != v.is_sign_negative())",
   "cases": [
     { "id": "pos_pos", "u": 1.0, "v": 2.0, "expected": false },
@@ -27,8 +27,8 @@
     },
     {
       "id": "sign_bit_only_neg_zero",
-      "description": "Broken implementation using u.is_sign_negative() != v.is_sign_negative() without zero/NaN check must fail on neg_zero_pos, neg_zero_pos_zero, and nan_left.",
-      "must_fail_case_ids": ["neg_zero_pos", "neg_zero_pos_zero", "nan_left"]
+      "description": "Broken implementation using u.is_sign_negative() != v.is_sign_negative() without zero/NaN check must fail on neg_zero_pos, neg_zero_pos_zero, and nan_right (since positive quiet NaN has sign bit 0, it fails against -1.0).",
+      "must_fail_case_ids": ["neg_zero_pos", "neg_zero_pos_zero", "nan_right"]
     }
   ]
 }
