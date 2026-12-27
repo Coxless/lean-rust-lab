@@ -52,16 +52,18 @@ See [`ARTICLE.ja.md`](ARTICLE.ja.md) for the Japanese technical article draft.
 | [`05-kani`](05-kani/) | **High (zero runtime cost)**: harnesses live in `#[cfg(kani)]` | **High**: checks `impl FnMut`, `midpoint`, slices without rewriting | **Good**: setup **36s**. `sign_change` **0.11s**, bounded loops **1–25s** | **Strong (edge cases)**: exhaustive across all $2^{128}$ `(f64, f64)` pairs for `sign_change` + auto counterexample for underflow bug | **Well suited for `f64` edge cases & panic freedom** |
 | [`06-mini-fiat-ir`](06-mini-fiat-ir/) | **Best (0.67x–1.05x)**: native `poly_horner_fma` deg 8 = **2.35ns** (unrolled 2.10ns); `sum_neumaier_lanes4` is **0.85x–0.94x** of `01-oracle` across all sizes | **High**: outputs **183 lines** of dependency-free, `unsafe`-free, warning-free pure Rust | **Good**: core Lean `4.37.0` **0.84s** (codegen **0.00s**), `lean-floatlib` **7.34s** | **Strong (multi-layer on shared AST)**: `Int` proofs + `FloatLib` `Binary64` `float_decide` (no `sorry`) + Kani (`sign_change` **0.043s**) + `verify.py` 50 pass / 12 neg caught | Only `CodegenRust.lean` soundness & unbounded roundoff unproved |
 
-## Trade-offs & Where Each Approach Fits
+## When to Use Each Approach
 
-Each approach has different strengths and constraints depending on the verification goal and performance requirements:
+Depending on your verification goal and performance requirements, each approach fits a different role (or combines with others):
 
-- **[`01-oracle/`](01-oracle/)**: Keeps dependency-free pure Rust with full FMA/ILP/SIMD freedom and fast builds. Fits cases where runtime performance is the priority and an out-of-process `Oracle.Dyadic` check is sufficient, while Rust↔Lean correspondence and `f64` error bounds remain unproved.
-- **[`02-floatlib/`](02-floatlib/)**: Has a heavier initial build, but kernel-checks concrete IEEE 754 `Binary64` behavior, cancellation, and negative cases via `float_decide` without `sorry`. Fits cases where stronger machine-checked backing for numerical semantics is needed without constraining Rust code.
-- **[`03-hax-aeneas/`](03-hax-aeneas/)**: Failed on the `f64` subjects here, but cleanly extracted the `sign_change_i64` control in 0.32s. Remains a candidate for integer-focused Rust code without floating-point arithmetic.
-- **[`04-lean-to-rust/`](04-lean-to-rust/)**: Adds runtime dependencies and a 9–142× slowdown (`rt::Obj` boxing), making it unsuitable for hot loops, but it preserves Lean-side definitions and can fit non-critical paths that want to execute Lean code directly from Rust.
-- **[`05-kani/`](05-kani/)**: Integrates under `#[cfg(kani)]` without modifying production code, exhaustively checking all $2^{128}$ bit patterns of `sign_change` in 0.11s and verifying bounded panic freedom. Complements Lean proofs well for `f64` boundary conditions.
-- **[`06-mini-fiat-ir/`](06-mini-fiat-ir/)**: Instead of compiling Lean's general-purpose IR like `04-lean-to-rust`, it generates both proofs (`Int` + `FloatLib` `Binary64`) and zero-dependency, `unsafe`-free pure Rust (183 lines) from a tiny typed GADT IR. It achieves **0.67x–1.05x** on `poly_eval` and **0.85x–0.94x** on `sum_neumaier_lanes4` vs `01-oracle`, verified end-to-end with `verify.py` (50 pass / 12 neg caught), `FloatLib` `float_decide`, and `Kani` (`CodegenRust.lean` soundness and unbounded `f64` roundoff bounds remain unproved).
+| Approach | Best suited for | Key traits & caveats |
+|---|---|---|
+| **[`01-oracle/`](01-oracle/)** | Prioritizing runtime performance and optimization freedom (exploring new optimizations, or control-flow-heavy code like `bisect`) | Leaves dependency-free pure Rust untouched and checks it with a lightweight out-of-process `Dyadic` oracle. Rust↔Lean correspondence and `f64` error bounds remain unproved. |
+| **[`02-floatlib/`](02-floatlib/)** | Strengthening IEEE 754 semantics backing (`-0.0`, subnormals, cancellation) in Lean's kernel without changing Rust code | Kernel-checks concrete `Binary64` cases and negative bugs via `float_decide`. Heavy initial build (~8 min). |
+| **[`03-hax-aeneas/`](03-hax-aeneas/)** | Extracting **integer-only Rust code** (no floating-point) into Lean | The `sign_change_i64` control extracted cleanly in 0.32s, while all `f64` subjects and early loop `return` failed. |
+| **[`04-lean-to-rust/`](04-lean-to-rust/)** | Reusing Lean definitions or proved logic directly from Rust on non-critical paths | Adds 66 Cargo deps and a 9–142× slowdown (`rt::Obj` boxing) with `unsafe` output; unsuitable for numerical hot paths. |
+| **[`05-kani/`](05-kani/)** | Exhaustively checking `f64` edge cases (`NaN`, `-0.0`, underflow) and bounded panic freedom | Zero runtime cost under `#[cfg(kani)]`; verifies all $2^{128}$ pairs of `sign_change` in 0.11s. Complements Lean proofs well. |
+| **[`06-mini-fiat-ir/`](06-mini-fiat-ir/)** | Reusable pure numerical hot kernels (polynomials, reductions) where you want **native speed, zero deps, and shared-AST proofs** | Generates both proofs (`Int` + `FloatLib`) and `unsafe`-free pure Rust (183 lines) matching or beating `01-oracle`. `CodegenRust.lean` soundness and unbounded error bounds remain unproved; ill-suited to closures/control flow like `bisect`. |
 
 ## Guarantee Categories
 
