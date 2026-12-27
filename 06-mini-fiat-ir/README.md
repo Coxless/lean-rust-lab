@@ -1,6 +1,6 @@
-# 06-mini-fiat-ir（Phase 1〜5 完了: `poly_eval`・`sign_change`・`sum_dot`・`FloatLib`・`Kani`）
+# 06-mini-fiat-ir（`poly_eval`・`sign_change`・`sum_dot`・`FloatLib`・`Kani`）
 
-Fiat-Crypto の発想（**汎用言語を変換せず、対象領域に特化した極小 IR から証明と依存ゼロの低レベルコードを直接生成する**）を `f64` 数値計算に適用した実験。
+**汎用言語を変換せず、対象領域に特化した極小 IR から証明と依存ゼロの低レベルコードを直接生成する**アプローチを `f64` 数値計算に適用した実験。
 
 [`PLAN.md`](PLAN.md) の **Phase 1（固定次数 `poly_eval`）・Phase 2（任意次数ループ `poly_eval` と `sign_change`）・Phase 3（`sum_dot` 4 変種）・Phase 4（`FloatLib` `Binary64` 意味論統合）・Phase 5（`Kani` ハーネス＋レポート更新）** をすべて実装・検証した。
 

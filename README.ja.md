@@ -24,7 +24,7 @@
 | [`03-hax-aeneas/`](03-hax-aeneas/) | **Rust → Lean 抽出** | `cargo hax into lean` と `Charon` + `Aeneas` の両方で抽出を検証 |
 | [`04-lean-to-rust/`](04-lean-to-rust/) | **Lean 4 → pure Rust 生成** | 既存ツール（`leanfran v0.29.0`）を使い、Lean 4 から Rust（`f64`）コードを生成 |
 | [`05-kani/`](05-kani/) | **`Kani`（補完）** | `NaN` / `Inf` / アンダーフロー / パニック不在の有界モデル検査ハーネス |
-| [`06-mini-fiat-ir/`](06-mini-fiat-ir/) | **極小 IR → pure Rust 生成** | Fiat-Crypto の発想で、Lean 4 の型付き極小 IR から証明（`Int` + `FloatLib`）と依存ゼロ・`unsafe` ゼロの pure Rust を直接生成（Phase 1〜5 完了） |
+| [`06-mini-fiat-ir/`](06-mini-fiat-ir/) | **極小 IR → pure Rust 生成** | Lean 4 の型付き極小 IR から証明（`Int` + `FloatLib`）と依存ゼロ・`unsafe` ゼロの pure Rust を直接生成 |
 
 共通の参照値・負例テスト・ベンチマーク入力は [`common/`](common/) にまとめています。
 
@@ -50,7 +50,7 @@
 | [`03-hax-aeneas`](03-hax-aeneas/) | **不可（`f64` 未対応）**：抽出が `sorry` スタブで失敗 | **極小**：`f64` 定数・乗算・ループ内早期 `return`・`#[derive(Debug)]` が不可 | **難**：nightly 固定（`rustc 1.102.0-nightly`）、`--preset=aeneas` 必須 | **整数のみ可**：対照群 `sign_change_i64` は 0.32s で正常抽出。全 `f64` 関数は失敗 | `hax 0.5.1` は内部で `Charon`+`Aeneas` を呼ぶ。整数中心のロジック向き |
 | [`04-lean-to-rust`](04-lean-to-rust/) | **低（9〜142x 低速）**：`poly_horner` deg 8 = 160ns、`sum_naive` len 64 = 932ns（うち `Vec::clone()` は 0.2%〜4.0%） | **低**：32 行 Lean → **5,623 行** `unsafe` 生成（`Vec<f64>` 必須、警告 1,424 件） | **中**：`leanfran v0.29.0`（Lean `4.35.0`）、生成 **0.24s**。66 crate 依存 | **中**（Lean 側証明をそのまま変換可能） | 依存ゼロ出力は不可。`rt::Obj` ボクシングが支配的（96%〜99.8%）。速度非重視・Lean 定義の流用向き |
 | [`05-kani`](05-kani/) | **高（実行時ゼロ負荷）**：本番コード無改修（`#[cfg(kani)]` 分離） | **高**：`impl FnMut`, `midpoint`, スライスもそのまま検査可能 | **良好**：導入 **36s**。`sign_change` **0.11s**、有界ループ **1〜25s** | **強（境界・網羅）**：全 $2^{128}$ 通りの `(f64, f64)` ペアで `sign_change` 完全検証＋負例反例検出 | **境界値・パニック不在の網羅検査に向く** |
-| [`06-mini-fiat-ir`](06-mini-fiat-ir/) | **最高（0.67x〜1.05x）**：native で `poly_horner_fma` deg 8 = **2.35ns**（アンロール 2.10ns）、`sum_neumaier_lanes4` は全サイズで `01-oracle` 比 **0.85x〜0.94x** | **高**：依存ゼロ・コード上 `unsafe` ゼロ・警告ゼロの pure Rust（**183 行**）を直接出力 | **良好**：コア Lean `4.37.0` ビルド **0.84s**（生成 **0.00s**）、`lean-floatlib` **7.34s** | **強（同一 AST で多層検証）**：`Int` 証明＋`FloatLib` `Binary64` `float_decide`（`sorry` 0）＋Kani（`sign_change` **0.043s**）＋`verify.py` 50 正例 / 12 負例 | **Phase 1〜5 完了**。`CodegenRust.lean` と任意長丸め誤差境界のみ未証明 |
+| [`06-mini-fiat-ir`](06-mini-fiat-ir/) | **最高（0.67x〜1.05x）**：native で `poly_horner_fma` deg 8 = **2.35ns**（アンロール 2.10ns）、`sum_neumaier_lanes4` は全サイズで `01-oracle` 比 **0.85x〜0.94x** | **高**：依存ゼロ・コード上 `unsafe` ゼロ・警告ゼロの pure Rust（**183 行**）を直接出力 | **良好**：コア Lean `4.37.0` ビルド **0.84s**（生成 **0.00s**）、`lean-floatlib` **7.34s** | **強（同一 AST で多層検証）**：`Int` 証明＋`FloatLib` `Binary64` `float_decide`（`sorry` 0）＋Kani（`sign_change` **0.043s**）＋`verify.py` 50 正例 / 12 負例 | `CodegenRust.lean` と任意長丸め誤差境界のみ未証明 |
 
 ## 各方式の特徴と適したケース
 
@@ -61,7 +61,7 @@
 - **[`03-hax-aeneas/`](03-hax-aeneas/)**：今回の `f64` 題材では抽出が失敗しましたが、対照群の `sign_change_i64` は 0.32s で正常に抽出できました。浮動小数点を含まない整数中心のコードを Rust から Lean へ抽出したいケースでは選択肢になります。
 - **[`04-lean-to-rust/`](04-lean-to-rust/)**：ランタイム依存や 9〜142x の速度低下（`rt::Obj` ボクシング）があるためホットパスには向きませんが、Lean 側の定義や証明済みロジックをそのまま Rust から呼び出したい・実行速度がボトルネックにならないケースでは候補になります。
 - **[`05-kani/`](05-kani/)**：本番コードを変えずに `#[cfg(kani)]` で組み込め、`sign_change` の全 $2^{128}$ ビットパターン検証（0.11s）や有界ループのパニック不在検査を高速に回せます。Lean 証明と補完関係にあり、`f64` の境界条件を機械的に潰したいケースに特に適しています。
-- **[`06-mini-fiat-ir/`](06-mini-fiat-ir/)**：`04-lean-to-rust` のように汎用 IR 全体を変換せず、数値カーネル専用の極小 GADT IR から証明（`Int`＋`FloatLib` `Binary64`）と依存ゼロ・`unsafe` ゼロの pure Rust（183 行）を直接生成する実験です。Phase 1〜5 完了時点で、`01-oracle` 比 **`poly_eval` 0.67x〜1.05x、`sum_neumaier_lanes4` 0.85x〜0.94x** を達成し、`verify.py`（50 正例 / 12 負例）・`FloatLib` `float_decide`・`Kani` まで一気通貫で検証しました（`CodegenRust.lean` の健全性と任意長 `f64` 丸め誤差境界は未証明）。
+- **[`06-mini-fiat-ir/`](06-mini-fiat-ir/)**：`04-lean-to-rust` のように汎用 IR 全体を変換せず、数値カーネル専用の極小 GADT IR から証明（`Int`＋`FloatLib` `Binary64`）と依存ゼロ・`unsafe` ゼロの pure Rust（183 行）を直接生成する実験です。`01-oracle` 比 **`poly_eval` 0.67x〜1.05x、`sum_neumaier_lanes4` 0.85x〜0.94x** を達成し、`verify.py`（50 正例 / 12 負例）・`FloatLib` `float_decide`・`Kani` まで一気通貫で検証しました（`CodegenRust.lean` の健全性と任意長 `f64` 丸め誤差境界は未証明）。
 
 ## 保証範囲の区分
 
