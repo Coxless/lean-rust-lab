@@ -1,0 +1,34 @@
+{
+  "description": "Shared reference and negative test vectors for sign_change(u: f64, v: f64) -> bool. Semantics: true iff u and v are both finite non-zero (wait: note strict sign change: (u < 0 && v > 0) || (u > 0 && v < 0), excluding NaN; +/-Inf treated by sign comparison).",
+  "spec": "u != 0 && v != 0 && !u.is_nan() && !v.is_nan() && (u.is_sign_negative() != v.is_sign_negative())",
+  "cases": [
+    { "id": "pos_pos", "u": 1.0, "v": 2.0, "expected": false },
+    { "id": "neg_neg", "u": -1.0, "v": -2.0, "expected": false },
+    { "id": "neg_pos", "u": -1.0, "v": 2.0, "expected": true },
+    { "id": "pos_neg", "u": 1.0, "v": -2.0, "expected": true },
+    { "id": "zero_pos", "u": 0.0, "v": 1.0, "expected": false },
+    { "id": "neg_zero_pos", "u": "-0.0", "v": 1.0, "expected": false },
+    { "id": "neg_zero_neg", "u": "-0.0", "v": -1.0, "expected": false },
+    { "id": "neg_zero_pos_zero", "u": "-0.0", "v": 0.0, "expected": false },
+    { "id": "underflow_1e200", "u": -1e-200, "v": 1e-200, "expected": true, "note": "naive u * v < 0.0 underflows to +0.0 and fails" },
+    { "id": "underflow_1e300", "u": 1e-300, "v": -1e-300, "expected": true, "note": "naive u * v < 0.0 underflows to -0.0 and fails" },
+    { "id": "subnormal_opposite", "u": -5e-324, "v": 5e-324, "expected": true, "note": "smallest positive/negative subnormal f64" },
+    { "id": "pos_inf_neg", "u": "Infinity", "v": -1.0, "expected": true },
+    { "id": "neg_inf_pos_inf", "u": "-Infinity", "v": "Infinity", "expected": true },
+    { "id": "neg_inf_neg", "u": "-Infinity", "v": -1.0, "expected": false },
+    { "id": "nan_left", "u": "NaN", "v": 1.0, "expected": false },
+    { "id": "nan_right", "u": -1.0, "v": "NaN", "expected": false }
+  ],
+  "negative_cases": [
+    {
+      "id": "naive_product_underflow",
+      "description": "Broken implementation using (u * v) < 0.0 must fail on underflow_1e200, underflow_1e300, and subnormal_opposite.",
+      "must_fail_case_ids": ["underflow_1e200", "underflow_1e300", "subnormal_opposite"]
+    },
+    {
+      "id": "sign_bit_only_neg_zero",
+      "description": "Broken implementation using u.is_sign_negative() != v.is_sign_negative() without zero/NaN check must fail on neg_zero_pos, neg_zero_pos_zero, and nan_left.",
+      "must_fail_case_ids": ["neg_zero_pos", "neg_zero_pos_zero", "nan_left"]
+    }
+  ]
+}

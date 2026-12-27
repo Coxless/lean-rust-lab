@@ -2,49 +2,47 @@
 
 A hands-on comparison lab for pairing **pure Rust numerical computing (`f64`)** with **Lean 4 formal verification**.
 
-Goal: implement the **same small numerical subjects** taken from [`thole`](../thole) under multiple verification approaches, and compare:
+Goal: produce an honest **technical report** comparing multiple verification approaches on the **same standalone numerical subjects**, with **runtime performance and optimization freedom** (FMA, SIMD, operator reordering, accumulator unrolling, algorithm changes) as the primary evaluation axis. If another approach proves better, `thole` can adopt it later.
 
-- How natural and idiomatic the Rust code remains
-- How much freedom remains for optimization (FMA, SIMD, reordering, algorithm changes)
-- Developer experience (toolchain setup, build/proof times, cost of small edits, AI-agent ergonomics)
-- What is actually **Proved / Tested / Assumed / Out of scope**
-- Runtime performance on shared benchmarks
+> This lab is **standalone**: it does **not** access or modify `../thole`.
 
 See [README.ja.md](README.ja.md) for the Japanese mirror.
 
-## Subjects (from `thole`)
+## Subjects
 
-Start small with two targets from `thole-roots`:
+The first two subjects cover IEEE 754 edge cases and control flow; the next two specifically test **runtime performance and fine-grained code optimization**:
 
-1. **Small (pure helper)**: `sign_change(u: f64, v: f64) -> bool`
-   - Source: `thole/crates/thole-roots/src/bracket.rs`
-   - No closure, no loop; tests `-0.0`, `±1e-200` (product underflow avoidance), `Inf`.
-2. **Medium (real algorithm)**: `bisect(f: impl FnMut(f64) -> f64, a: f64, b: f64, options: &Options) -> Result<Root, Error>`
-   - Source: `thole/crates/thole-roots/src/bisection.rs`
-   - ~45 lines of core logic; exercises closures, `f64::midpoint`, loop termination, `Result` error handling.
+1. **Small (smoke / edge cases)**: `sign_change(u: f64, v: f64) -> bool`
+   - No closure, no loop; tests `-0.0`, `±1e-200`, `±1e-300` (product underflow avoidance), `±Inf`.
+2. **Medium (control flow / API)**: `bisect(f: impl FnMut(f64) -> f64, a: f64, b: f64, options: &Options) -> Result<Root, Error>`
+   - Exercises closures, `f64::midpoint`, loop termination, `Result` error handling.
+3. **Perf A (`poly_eval`)**: Polynomial evaluation — **Horner's method vs Estrin's method (with/without FMA)**
+   - Mathematically identical, yet operator reordering, ILP, FMA, and SIMD directly affect runtime speed and rounding error proofs.
+4. **Perf B (`sum_dot`)**: Summation & dot product — **naive sum vs Neumaier compensated sum / multi-lane accumulators**
+   - Exercises array loops, auto-vectorization, and accumulator splitting — the classic tension between floating-point rigor and speed.
 
-Optional later target: `brent` (adds division, where naive exact `ℚ` comparisons stop working) and Kepler's equation ($E - e\sin E - M = 0$) as a transcendental benchmark.
+Optional later extensions: `brent` (division + branchy convergence) and Kepler's equation ($E - e\sin E - M = 0$, transcendental functions).
 
 ## Approaches
 
 | Directory | Approach | Summary |
 |---|---|---|
-| [`01-oracle/`](01-oracle/) | **Baseline (`thole` style)** | Hand-written Lean 4 spec & proofs + pure Rust + separate-process `thole-oracle` (`bound` / invariant primary gate, selective `spec`) |
+| [`01-oracle/`](01-oracle/) | **Baseline (oracle style)** | Hand-written Lean 4 spec & proofs + pure Rust + separate-process oracle (`bound` / invariant primary gate, selective `spec`) |
 | [`02-floatlib/`](02-floatlib/) | **Lean 4 + `FloatLib`** | Same split as `01-oracle`, replacing ad-hoc `f64` model & assumed roundoff bounds with `FloatLib` (`float_decide`, `interval`, `roundoff`) |
-| [`03-hax-aeneas/`](03-hax-aeneas/) | **Rust → Lean extraction** | Extract Rust to Lean 4 via `cargo hax into lean` / `Charon` + `Aeneas` (optionally managed with `Keal`) |
-| [`04-lean-to-rust/`](04-lean-to-rust/) | **Lean 4 → pure Rust codegen** | Write & prove in Lean 4 (+ `FloatLib`) and emit dependency-free pure Rust (`f64`) |
-| [`05-kani/`](05-kani/) | **Optional: `Kani`** | Bounded model checking harnesses for `NaN` / `Inf` / underflow / no-panic properties |
+| [`03-hax-aeneas/`](03-hax-aeneas/) | **Rust → Lean extraction** | Try both `cargo hax into lean` and `Charon` + `Aeneas` (optionally managed with `Keal`) |
+| [`04-lean-to-rust/`](04-lean-to-rust/) | **Lean 4 → pure Rust codegen** | Use **existing** tools to emit dependency-free pure Rust (`f64`) from Lean 4 (+ `FloatLib`) |
+| [`05-kani/`](05-kani/) | **`Kani` (complement)** | Bounded model checking harnesses for `NaN` / `Inf` / underflow / no-panic properties |
 
-Shared reference values, negative tests, and benchmarks live in [`common/`](common/).
+Shared reference values, negative tests, and benchmark inputs live in [`common/`](common/) and are referenced by relative path (no copying).
 
 ## Comparison Matrix (to be filled in)
 
-| Approach | Rust idiomaticity | Optimization freedom | Setup / DX | Proof / check strength | Notes |
+| Approach | Runtime perf & opt freedom | Rust idiomaticity | Setup / DX | Proof / check strength | Notes |
 |---|---|---|---|---|---|
-| `01-oracle` | TBD | TBD | TBD | TBD | Baseline copied from `thole` |
+| `01-oracle` | TBD | TBD | TBD | TBD | Baseline |
 | `02-floatlib` | TBD | TBD | TBD | TBD | |
-| `03-hax-aeneas` | TBD | TBD | TBD | TBD | |
-| `04-lean-to-rust` | TBD | TBD | TBD | TBD | |
+| `03-hax-aeneas` | TBD | TBD | TBD | TBD | Test both `hax` and `Charon`+`Aeneas` |
+| `04-lean-to-rust` | TBD | TBD | TBD | TBD | Existing tooling only |
 | `05-kani` | TBD | TBD | TBD | TBD | Complement for edge cases |
 
 ## Guarantee Template
@@ -58,6 +56,7 @@ For every approach, record these four buckets explicitly:
 
 ## Working Principles
 
-- Keep each approach directory **independent** so toolchains do not fight each other.
-- Record **failures and friction honestly** (what refused to extract, where `f64` rounding broke a check, how long proofs took) — that is the primary output of this lab.
+- Keep each approach directory **independent** so toolchains do not conflict (Ubuntu workshop environment).
+- Subdirectory READMEs are written in **Japanese**.
+- Record **failures and friction honestly** (what refused to extract, where `f64` rounding broke a check, how long proofs took, which optimizations were blocked) — that is the primary output of this lab.
 - Include at least one **negative test** (deliberately broken result that must fail verification).

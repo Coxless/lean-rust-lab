@@ -1,16 +1,24 @@
 # 04-lean-to-rust
 
-Reverse direction: write and prove `sign_change` and `bisect` in Lean 4 (+ `FloatLib`), then emit dependency-free pure Rust (`f64`) with fixed operation order.
+逆方向アプローチとして、Lean 4（＋ `FloatLib`）で記述・証明したコードを、**既存ツールのみ**を用いて依存ゼロの pure Rust（`f64`）へ生成します（独自トランスパイラは作らない）。
 
-Things to measure:
+- 題材：`sign_change` / `bisect` / `poly_eval` / `sum_dot`
+- 共通テスト：`../common/vectors/` を相対パスで参照
 
-- Readability of generated Rust compared to `../thole/crates/thole-roots/src/`
-- How hard it is to change the algorithm or apply optimizations (FMA, SIMD, reordering)
-- Runtime performance compared to hand-written Rust
+## 測定観点
 
-## Findings
+- 現時点で実用可能な既存 Lean 4 → Rust コード生成ツールがあるか、どこで詰まるか
+- 生成された Rust の可読性と、手書き Rust に対する**実行性能**
+- 細かい最適化（FMA、SIMD、演算順序変更、アキュムレータ分割、ループアンローリング）のしやすさ
+- 既存ツールで対応できない機能（`f64`、クロージャ、スライス、エラー型等）を正直にギャップとして記録する
+- 負例テスト：壊した仕様・実装が Lean 側の証明またはテストで落ちること
 
-- **Toolchain / setup**: TBD
-- **Rust compromises**: TBD
-- **Build / proof time**: TBD
-- **Proved / Tested / Assumed / Out of scope**: TBD
+## 測定結果
+
+- **検討した既存ツール**: 未測定
+- **環境・ツールチェーン**: 未測定
+- **実行性能・最適化の自由度**: 未測定
+- **生成 Rust の品質／制約**: 未測定
+- **ビルド／証明時間**: 未測定
+- **Proved / Tested / Assumed / Out of scope**: 未測定
+- **詰まった点・失敗例**: 未測定

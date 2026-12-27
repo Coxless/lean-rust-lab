@@ -1,15 +1,22 @@
-# 01-oracle (Baseline)
+# 01-oracle（ベースライン）
 
-Baseline approach copied/trimmed from `../thole`:
+手書きの Lean 4 仕様・証明 ＋ pure Rust 実装 ＋ 別プロセスオラクル（`stdin`/`stdout` で 16 桁 hex の `f64` ビット列をやり取りする構成）をベースラインとして検証します。
 
-- Hand-written Lean 4 spec over any linearly ordered field (`Defs.lean`) + proofs over `ℝ`
-- Hand-written pure Rust (`sign_change`, `bisect`)
-- Separate-process oracle exchanging 16-hex-digit `f64` bit patterns over `stdin`/`stdout`
-- Primary contract: `bound` / invariants; selective `spec` where `f64` is exact
+- 題材：`sign_change` / `bisect` / `poly_eval`（Horner vs Estrin）/ `sum_dot`（単純和 vs Neumaier / 複数レーン）
+- 共通テスト：`../common/vectors/` を相対パスで参照
+- 主契約：`bound` / 不変量を主ゲートにし、`f64` が厳密になる箇所のみ `spec` を適用
 
-## Findings
+## 測定観点
 
-- **Toolchain / setup**: TBD
-- **Rust compromises**: TBD
-- **Build / proof time**: TBD
-- **Proved / Tested / Assumed / Out of scope**: TBD
+- 実行性能（最適化の自由度）：FMA / SIMD / 演算順序変更 / アキュムレータ分割を入れても検証フローが壊れないか
+- 変更追従コスト：アルゴリズムを改善したときに Lean 側をどれだけ直す必要があるか
+- 負例テスト：わざと壊した実装・戻り値がオラクル／証明で確実に落ちるか
+
+## 測定結果
+
+- **環境・ツールチェーン**: 未測定
+- **実行性能・最適化の自由度**: 未測定
+- **Rust コードへの制約**: 未測定
+- **ビルド／証明時間**: 未測定
+- **Proved / Tested / Assumed / Out of scope**: 未測定
+- **詰まった点・失敗例**: 未測定

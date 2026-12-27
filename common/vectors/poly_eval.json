@@ -1,0 +1,61 @@
+{
+  "description": "Shared reference and negative test vectors for Perf A: poly_eval(coeffs, x) -> f64 (Horner vs Estrin, with/without FMA). Coeffs are ordered ascending by degree: coeffs[0] + coeffs[1]*x + ... + coeffs[n]*x^n.",
+  "cases": [
+    {
+      "id": "empty_poly",
+      "coeffs": [],
+      "x": 3.5,
+      "expected": 0.0,
+      "abs_tol": 0.0
+    },
+    {
+      "id": "constant_poly",
+      "coeffs": [42.0],
+      "x": 123.0,
+      "expected": 42.0,
+      "abs_tol": 0.0
+    },
+    {
+      "id": "cubic_exact",
+      "coeffs": [1.0, 2.0, 3.0, 4.0],
+      "x": 2.0,
+      "expected": 49.0,
+      "abs_tol": 0.0,
+      "note": "1 + 2*2 + 3*4 + 4*8 = 49"
+    },
+    {
+      "id": "power_of_two_degree8",
+      "coeffs": [1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0],
+      "x": 1.0,
+      "expected": 1.0,
+      "abs_tol": 0.0
+    },
+    {
+      "id": "wilkinson_like_near_root",
+      "coeffs": [1.0, -5.0, 10.0, -10.0, 5.0, -1.0],
+      "x": 1.0001,
+      "expected": -1e-20,
+      "abs_tol": 1e-13,
+      "note": "(1 - x)^5 at x = 1.0001; exposes rounding differences between Horner, Estrin, and FMA"
+    },
+    {
+      "id": "degree15_general",
+      "coeffs": [1.0, 0.5, -0.25, 0.125, -0.0625, 0.03125, -0.015625, 0.0078125, 0.5, -0.25, 0.125, -0.0625, 0.03125, -0.015625, 0.0078125, 0.00390625],
+      "x": 0.5,
+      "expected": 1.2015749216079712,
+      "abs_tol": 1e-15
+    }
+  ],
+  "negative_cases": [
+    {
+      "id": "reversed_coeffs_bug",
+      "case_id": "cubic_exact",
+      "description": "Evaluating coeffs in reversed order (4 + 3*2 + 2*4 + 1*8 = 26) must fail verification against expected 49.0."
+    },
+    {
+      "id": "dropped_constant_term",
+      "case_id": "constant_poly",
+      "description": "Returning 0.0 for single-coefficient polynomial [42.0] must fail verification."
+    }
+  ]
+}

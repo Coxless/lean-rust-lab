@@ -1,0 +1,68 @@
+{
+  "description": "Shared reference and negative test vectors for Perf B: sum(xs) and dot(xs, ys) comparing naive summation vs Neumaier compensated sum / multi-lane accumulators.",
+  "sum_cases": [
+    {
+      "id": "empty_sum",
+      "xs": [],
+      "expected": 0.0,
+      "abs_tol": 0.0
+    },
+    {
+      "id": "simple_integers",
+      "xs": [1.0, 2.0, 3.0, 4.0, 5.0],
+      "expected": 15.0,
+      "abs_tol": 0.0
+    },
+    {
+      "id": "cancellation_neumaier",
+      "xs": [1.0, 1e100, 1.0, -1e100],
+      "expected": 2.0,
+      "abs_tol": 0.0,
+      "note": "naive left-to-right sum returns 0.0; Neumaier compensated sum returns 2.0"
+    },
+    {
+      "id": "mixed_magnitudes",
+      "xs": [1e16, 1.0, 1.0, 1.0, 1.0, -1e16],
+      "expected": 4.0,
+      "abs_tol": 0.0,
+      "note": "naive left-to-right sum loses all four 1.0 terms and returns 0.0"
+    }
+  ],
+  "dot_cases": [
+    {
+      "id": "empty_dot",
+      "xs": [],
+      "ys": [],
+      "expected": 0.0,
+      "abs_tol": 0.0
+    },
+    {
+      "id": "simple_dot",
+      "xs": [1.0, 2.0, 3.0],
+      "ys": [4.0, 5.0, 6.0],
+      "expected": 32.0,
+      "abs_tol": 0.0
+    },
+    {
+      "id": "orthogonal_cancellation",
+      "xs": [1.0, 1e50, 1.0, -1e50],
+      "ys": [1.0, 1e50, 1.0, 1e50],
+      "expected": 2.0,
+      "abs_tol": 0.0,
+      "note": "exact dot product is 2.0; naive left-to-right sum returns 0.0"
+    }
+  ],
+  "negative_cases": [
+    {
+      "id": "naive_sum_cancellation_failure",
+      "case_id": "cancellation_neumaier",
+      "description": "Naive left-to-right summation returning 0.0 instead of 2.0 must fail the compensated-sum contract."
+    },
+    {
+      "id": "dot_length_mismatch",
+      "xs": [1.0, 2.0],
+      "ys": [1.0],
+      "description": "Calling dot with mismatched slice lengths must be rejected (Err/None/panic depending on API contract), not silently truncate."
+    }
+  ]
+}

@@ -1,0 +1,92 @@
+{
+  "description": "Shared reference and negative test vectors for bisect(f, a, b, options) -> Result<Root, Error>.",
+  "cases": [
+    {
+      "id": "sqrt2_standard",
+      "fn": "x^2 - 2",
+      "a": 0.0,
+      "b": 2.0,
+      "tol": 1e-12,
+      "max_iter": 100,
+      "expected_status": "ok",
+      "expected_root": 1.4142135623730951,
+      "abs_tol": 1e-12
+    },
+    {
+      "id": "sqrt2_reversed_bracket",
+      "fn": "x^2 - 2",
+      "a": 2.0,
+      "b": 0.0,
+      "tol": 1e-12,
+      "max_iter": 100,
+      "expected_status": "ok",
+      "expected_root": 1.4142135623730951,
+      "abs_tol": 1e-12
+    },
+    {
+      "id": "exact_endpoint_left",
+      "fn": "x - 1",
+      "a": 1.0,
+      "b": 3.0,
+      "tol": 1e-12,
+      "max_iter": 10,
+      "expected_status": "ok",
+      "expected_root": 1.0,
+      "abs_tol": 0.0
+    },
+    {
+      "id": "exact_endpoint_right",
+      "fn": "x - 3",
+      "a": 1.0,
+      "b": 3.0,
+      "tol": 1e-12,
+      "max_iter": 10,
+      "expected_status": "ok",
+      "expected_root": 3.0,
+      "abs_tol": 0.0
+    },
+    {
+      "id": "max_iter_hit",
+      "fn": "x^2 - 2",
+      "a": 0.0,
+      "b": 2.0,
+      "tol": 1e-15,
+      "max_iter": 3,
+      "expected_status": "err_max_iter"
+    },
+    {
+      "id": "no_sign_change",
+      "fn": "x^2 + 1",
+      "a": -2.0,
+      "b": 2.0,
+      "tol": 1e-12,
+      "max_iter": 50,
+      "expected_status": "err_no_bracket"
+    },
+    {
+      "id": "huge_finite_endpoints",
+      "fn": "x",
+      "a": -1e308,
+      "b": 1e308,
+      "tol": 1e-6,
+      "max_iter": 100,
+      "expected_status": "ok",
+      "expected_root": 0.0,
+      "abs_tol": 1e-6,
+      "note": "naive (a + b) / 2.0 can overflow for large same-sign endpoints; f64::midpoint avoids overflow"
+    }
+  ],
+  "negative_cases": [
+    {
+      "id": "wrong_root_value",
+      "case_id": "sqrt2_standard",
+      "bad_root": 1.5,
+      "description": "Returning 1.5 for x^2 - 2 on [0, 2] with tol=1e-12 must fail verification."
+    },
+    {
+      "id": "ignore_missing_bracket",
+      "case_id": "no_sign_change",
+      "description": "Returning Ok instead of Err(NoBracket) on x^2 + 1 over [-2, 2] must fail verification."
+    }
+  ]
+}

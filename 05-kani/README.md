@@ -1,13 +1,23 @@
-# 05-kani (Optional)
+# 05-kani（補完）
 
-Complement for edge-case verification using Kani (bounded model checker for Rust):
+Kani（Rust 向け有界モデル検査器）で、Lean 証明の補完として境界ケース・パニック不在を検証します。
 
-- Check `sign_change` for no panic, `-0.0` handling, and agreement with exact sign logic on finite `f64` (including subnormals and `±1e-200`)
-- Check `bisect` argument validation / no-panic properties on bounded loops
+- 題材：`sign_change` / `bisect` / `poly_eval` / `sum_dot`
+- 共通テスト：`../common/vectors/` を相対パスで参照
 
-## Findings
+## 検証対象
 
-- **Toolchain / setup**: TBD
-- **Rust compromises**: TBD
-- **Verification time**: TBD
-- **Proved / Tested / Assumed / Out of scope**: TBD
+- `sign_change`：パニック不在、`-0.0` 扱い、有限 `f64`（非正規化数・`±1e-200`・`±1e-300` 含む）での厳密符号判定との一致
+- `bisect`：引数検証・有界ループでのパニック不在
+- `poly_eval`：空・短長スライスでのパニック不在、境界インデックス安全性
+- `sum_dot`：長さ不一致・空スライスでのパニック不在、有界長での境界安全性
+- 負例テスト：わざと壊した条件（例：`u * v < 0.0` でアンダーフローさせる実装）を Kani が反例として検出できるか
+
+## 測定結果
+
+- **環境・ツールチェーン**: 未測定
+- **実行性能・最適化の自由度**: 未測定
+- **Rust コードへの制約**: 未測定
+- **検証時間**: 未測定
+- **Proved / Tested / Assumed / Out of scope**: 未測定
+- **詰まった点・失敗例**: 未測定
