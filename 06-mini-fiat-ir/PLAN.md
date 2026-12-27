@@ -36,6 +36,24 @@
 - **共通テストの相対参照**: テストベクターは [`../common/vectors/`](../common/vectors/) を直接参照し、コピーしない。
 - **`sorry` ゼロ**: 完成した証明に `sorry` を残さない。未証明の事項は **Assumed** / **Out of scope** に明記する。
 - **既存ツール尊重**: `04-lean-to-rust` とは別枠の「極小 IR 実験」として位置づけ、`04` の制約・結論を上書きしない。
+- **拡張しやすい型付き IR（GADT）**: 最初から `Ty`（`f64`, `bool`, `usize` など）でインデックスされた `Expr : Ty → Type` として設計し、Phase 2・3 の比較・分岐・ループや将来の `u64` / `i64` / `f64x4`（SIMD）を既存構造を壊さず追加できるようにする。ただし Fiat-Crypto 本体の多倍長整数・キャリー・剰余演算は当面入れない。
+
+### IR 型の初期イメージ
+
+```lean
+inductive Ty where
+  | f64
+  | bool
+  | usize   -- 将来 u64 / i64 / f64x4 を追加可能
+
+inductive Expr : Ty → Type where
+  | var    (name : String) (t : Ty) : Expr t
+  | litF64 (bits : UInt64) : Expr .f64
+  | addF64 (a b : Expr .f64) : Expr .f64
+  | mulF64 (a b : Expr .f64) : Expr .f64
+  | fmaF64 (a b c : Expr .f64) : Expr .f64
+  -- Phase 2/3 で比較 (Expr .f64 → Expr .f64 → Expr .bool)・添字参照・縮約ループを追加
+```
 
 ---
 
@@ -44,7 +62,7 @@
 ### Phase 1（MVP）: 固定次数 `poly_eval` の一気通貫
 
 - **対象**: `poly_horner` と `poly_horner_fma`（固定次数 `deg = 8`）
-- **IR 部品**: `var`, `lit (bits : UInt64)`, `add`, `mul`, `fma`（および固定インデックスのスライス参照 `coeff i`）
+- **IR 部品**: 型付き `Ty`（`f64` を先行利用、将来枠として拡張しやすい構造）＋ `var`, `litF64 (bits : UInt64)`, `addF64`, `mulF64`, `fmaF64`（および固定インデックスのスライス参照 `coeff i`）
 - **証明**: 生成対象 IR の `eval` が仕様の Horner 定義と一致すること（まずは `Int` / `Rat` モデル＋必要に応じて `FloatLib`）
 - **出力**: 外部依存ゼロ・`unsafe` ゼロの pure Rust（`mul_add` を使用）
 - **検証**:
@@ -129,6 +147,7 @@
   - （Phase 4 使用時）`FloatLib` 自体の信頼基盤
 - **Out of scope（対象外）**:
   - 任意の Rust プログラムの自動抽出・任意の Lean プログラムの汎用コンパイル
+  - Fiat-Crypto 本体の多倍長整数・キャリー・剰余・暗号プリミティブ（当面対象外。将来必要になれば `Ty` を拡張して別モジュールで対応）
   - AVX-512 / NEON 専用 SIMD intrinsics、`unsafe` ポインタ演算、アセンブリ直書き
   - `bisect` の高階クロージャ（今回の検証スコープ外）や超越関数
 

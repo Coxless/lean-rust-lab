@@ -1,0 +1,9 @@
+name = "mini_fiat"
+defaultTargets = ["mini_fiat"]
+
+[[lean_lib]]
+name = "MiniFiat"
+
+[[lean_exe]]
+name = "mini_fiat"
+root = "Main"
