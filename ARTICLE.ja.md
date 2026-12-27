@@ -155,5 +155,11 @@ Kani `0.69.0`（CBMC `6.11.0`）は `sign_change` の全 $2^{128}$ ペアを **0
 - `03-hax-aeneas` は将来の `f64` サポート次第で化ける可能性があるため、定点観測の価値あり。
 - `04-lean-to-rust`（`leanfran v0.29.0`）は数値計算ホットパスではなく、制御ロジックや非ホットパス向けの選択肢。
 
+### 将来の見通し：`06-mini-fiat-ir` の方向になるかもしれない
+
+その後の追加実験 [`06-mini-fiat-ir/`](06-mini-fiat-ir/README.md) では、数値カーネル専用の極小 GADT IR から証明（`Int`＋`FloatLib` `Binary64`）と依存ゼロ・`unsafe` ゼロの pure Rust（**183 行**）を直接生成し、`01-oracle` 比 **`poly_eval` 0.67x〜1.05x、`sum_neumaier_lanes4` 0.85x〜0.94x** の速度を確認できました（`CodegenRust.lean` の健全性と任意長の丸め誤差境界は未証明）。
+
+「厳密保証」と「実行速度」のトレードオフは専用 IR によってほぼ回避でき、残る課題は主に **IR 拡張・証明・試行錯誤のコスト** です。今後、AI エージェントや検証ツール（`FloatLib`・`Kani`・書き換え探索など）の進歩によってそのコストが下がれば、業界全体で定着している「特化 IR からのコード生成」と合流する形で、**外側の制御・API 層は通常の pure Rust（＋ `Kani` / テスト）のまま、内側のホットカーネルは `06-mini-fiat-ir` のような専用 IR から検証済み pure Rust を生成する**、という方向になっていくかもしれません。
+
 各アプローチの実行コマンド・全測定表・失敗例はそれぞれのディレクトリの README を参照してください：
-[`01-oracle/`](01-oracle/README.md) / [`02-floatlib/`](02-floatlib/README.md) / [`03-hax-aeneas/`](03-hax-aeneas/README.md) / [`04-lean-to-rust/`](04-lean-to-rust/README.md) / [`05-kani/`](05-kani/README.md)
+[`01-oracle/`](01-oracle/README.md) / [`02-floatlib/`](02-floatlib/README.md) / [`03-hax-aeneas/`](03-hax-aeneas/README.md) / [`04-lean-to-rust/`](04-lean-to-rust/README.md) / [`05-kani/`](05-kani/README.md) / [`06-mini-fiat-ir/`](06-mini-fiat-ir/README.md)
