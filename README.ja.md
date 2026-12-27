@@ -24,6 +24,7 @@
 | [`03-hax-aeneas/`](03-hax-aeneas/) | **Rust → Lean 抽出** | `cargo hax into lean` と `Charon` + `Aeneas` の両方で抽出を検証 |
 | [`04-lean-to-rust/`](04-lean-to-rust/) | **Lean 4 → pure Rust 生成** | 既存ツール（`leanfran v0.29.0`）を使い、Lean 4 から Rust（`f64`）コードを生成 |
 | [`05-kani/`](05-kani/) | **`Kani`（補完）** | `NaN` / `Inf` / アンダーフロー / パニック不在の有界モデル検査ハーネス |
+| [`06-mini-fiat-ir/`](06-mini-fiat-ir/) | **極小 IR → pure Rust 生成** | Fiat-Crypto の発想で、Lean 4 の型付き極小 IR から証明と依存ゼロ・`unsafe` ゼロの pure Rust を直接生成（現在 Phase 1 & 2 完了） |
 
 共通の参照値・負例テスト・ベンチマーク入力は [`common/`](common/) にまとめています。
 
@@ -31,14 +32,14 @@
 
 技術記事ドラフトは [`ARTICLE.ja.md`](ARTICLE.ja.md) を参照してください。
 
-### 4 題材 × 5 方式の対応マトリクス
+### 4 題材 × 6 方式の対応マトリクス
 
-| 題材 | `01-oracle` | `02-floatlib` | `03-hax-aeneas` | `04-lean-to-rust` | `05-kani` |
-|---|---|---|---|---|---|
-| `sign_change` | ○（`Int` 証明＋`Dyadic` / `Float` 照合） | ○（具体値 `float_decide`） | ×（`f64` 定数で失敗。対照 `i64` は ○） | ○（生成・実行可。低速） | ○（全 $2^{128}$ ペア網羅、0.11s） |
-| `bisect` | ○（`Int` 不変量証明＋オラクル） | ×（未実装） | ×（ループ早期 `return` 未対応） | ×（高階クロージャ未検証） | △（`\|x\| x`, `max_iter <= 4` のみ） |
-| `poly_eval` | ○（Horner/Estrin, FMA 有無＋`Int` 証明） | △（Horner/FMA の具体値 `float_decide`） | ×（`f64` 定数で失敗） | △（Horner のみ。9〜63x 低速） | △（有界長・パニック不在のみ） |
-| `sum_dot` | ○（naive/Neumaier/lanes4＋`Int` 証明） | △（sum 具体値 `float_decide`＋`add_eq_spec`） | ×（`f64` 定数で失敗） | △（sum のみ。14〜142x 低速） | △（有界長・長さ検査のみ） |
+| 題材 | `01-oracle` | `02-floatlib` | `03-hax-aeneas` | `04-lean-to-rust` | `05-kani` | `06-mini-fiat-ir`（Phase 1 & 2） |
+|---|---|---|---|---|---|---|
+| `sign_change` | ○（`Int` 証明＋`Dyadic` / `Float` 照合） | ○（具体値 `float_decide`） | ×（`f64` 定数で失敗。対照 `i64` は ○） | ○（生成・実行可。低速） | ○（全 $2^{128}$ ペア網羅、0.11s） | ○（`Int` 仕様一致＋`verify.py` 16/16・負例 6/6） |
+| `bisect` | ○（`Int` 不変量証明＋オラクル） | ×（未実装） | ×（ループ早期 `return` 未対応） | ×（高階クロージャ未検証） | △（`\|x\| x`, `max_iter <= 4` のみ） | ×（対象外） |
+| `poly_eval` | ○（Horner/Estrin, FMA 有無＋`Int` 証明） | △（Horner/FMA の具体値 `float_decide`） | ×（`f64` 定数で失敗） | △（Horner のみ。9〜63x 低速） | △（有界長・パニック不在のみ） | ○（Horner/FMA、固定次数 & 任意次数ループ＋`Int` 証明） |
+| `sum_dot` | ○（naive/Neumaier/lanes4＋`Int` 証明） | △（sum 具体値 `float_decide`＋`add_eq_spec`） | ×（`f64` 定数で失敗） | △（sum のみ。14〜142x 低速） | △（有界長・長さ検査のみ） | ×（Phase 3 予定） |
 
 ### 総合比較
 
@@ -49,6 +50,7 @@
 | [`03-hax-aeneas`](03-hax-aeneas/) | **不可（`f64` 未対応）**：抽出が `sorry` スタブで失敗 | **極小**：`f64` 定数・乗算・ループ内早期 `return`・`#[derive(Debug)]` が不可 | **難**：nightly 固定（`rustc 1.102.0-nightly`）、`--preset=aeneas` 必須 | **整数のみ可**：対照群 `sign_change_i64` は 0.32s で正常抽出。全 `f64` 関数は失敗 | `hax 0.5.1` は内部で `Charon`+`Aeneas` を呼ぶ。整数中心のロジック向き |
 | [`04-lean-to-rust`](04-lean-to-rust/) | **低（9〜142x 低速）**：`poly_horner` deg 8 = 160ns、`sum_naive` len 64 = 932ns（うち `Vec::clone()` は 0.2%〜4.0%） | **低**：32 行 Lean → **5,623 行** `unsafe` 生成（`Vec<f64>` 必須、警告 1,424 件） | **中**：`leanfran v0.29.0`（Lean `4.35.0`）、生成 **0.24s**。66 crate 依存 | **中**（Lean 側証明をそのまま変換可能） | 依存ゼロ出力は不可。`rt::Obj` ボクシングが支配的（96%〜99.8%）。速度非重視・Lean 定義の流用向き |
 | [`05-kani`](05-kani/) | **高（実行時ゼロ負荷）**：本番コード無改修（`#[cfg(kani)]` 分離） | **高**：`impl FnMut`, `midpoint`, スライスもそのまま検査可能 | **良好**：導入 **36s**。`sign_change` **0.11s**、有界ループ **1〜25s** | **強（境界・網羅）**：全 $2^{128}$ 通りの `(f64, f64)` ペアで `sign_change` 完全検証＋負例反例検出 | **境界値・パニック不在の網羅検査に向く** |
+| [`06-mini-fiat-ir`](06-mini-fiat-ir/) | **最高（0.67x〜0.98x）**：native FMA で `poly_horner_fma` deg 8 = ループ版 **2.32ns** / アンロール版 **1.85ns**（`01-oracle` は 2.56ns） | **高**：依存ゼロ・コード上 `unsafe` ゼロ・警告ゼロの pure Rust（**109 行**）を直接出力 | **良好**：Lean `4.37.0`（外部依存 0）ビルド **0.645s**、生成 **0.003s** | **中（IR と証明が同一 AST）**：`Int` モデル上の等価性証明（`sorry` 0）＋`verify.py` 38 正例 / 10 負例検出。`CodegenRust.lean` と `f64` 丸め誤差は未証明（Phase 4 で `FloatLib` 統合予定） | Phase 1 & 2 完了。ホットパスで依存ゼロ生成と証明を両立する有望アプローチ |
 
 ## 各方式の特徴と適したケース
 
@@ -59,6 +61,7 @@
 - **[`03-hax-aeneas/`](03-hax-aeneas/)**：今回の `f64` 題材では抽出が失敗しましたが、対照群の `sign_change_i64` は 0.32s で正常に抽出できました。浮動小数点を含まない整数中心のコードを Rust から Lean へ抽出したいケースでは選択肢になります。
 - **[`04-lean-to-rust/`](04-lean-to-rust/)**：ランタイム依存や 9〜142x の速度低下（`rt::Obj` ボクシング）があるためホットパスには向きませんが、Lean 側の定義や証明済みロジックをそのまま Rust から呼び出したい・実行速度がボトルネックにならないケースでは候補になります。
 - **[`05-kani/`](05-kani/)**：本番コードを変えずに `#[cfg(kani)]` で組み込め、`sign_change` の全 $2^{128}$ ビットパターン検証（0.11s）や有界ループのパニック不在検査を高速に回せます。Lean 証明と補完関係にあり、`f64` の境界条件を機械的に潰したいケースに特に適しています。
+- **[`06-mini-fiat-ir/`](06-mini-fiat-ir/)**：`04-lean-to-rust` のように汎用 IR 全体を変換せず、数値カーネル専用の極小 GADT IR から証明と依存ゼロ・`unsafe` ゼロの pure Rust を直接生成する実験です。Phase 1 & 2 では `01-oracle` と同条件のループ版で **0.81x〜0.98x**、固定次数アンロール版で **0.67x〜0.88x** を達成しました（`CodegenRust.lean` の健全性と `f64` 丸め誤差境界は未証明）。
 
 ## 保証範囲の区分
 
