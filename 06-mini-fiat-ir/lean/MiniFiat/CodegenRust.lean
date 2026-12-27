@@ -29,20 +29,26 @@ def toHex16 (v : UInt64) : String :=
       go k' (acc ++ [hexDigit nib])
   String.ofList (go 16 [])
 
+mutual
 /-- Emit a pure Rust expression string from `Expr .f64`. -/
 def emitExprRust : Expr .f64 → String
   | .var name .f64 => name
   | .litF64 bits => s!"f64::from_bits(0x{toHex16 bits}_u64)"
   | .coeff i => s!"coeffs[{i}]"
   | .addF64 a b => s!"({emitExprRust a} + {emitExprRust b})"
+  | .subF64 a b => s!"({emitExprRust a} - {emitExprRust b})"
   | .mulF64 a b => s!"({emitExprRust a} * {emitExprRust b})"
   | .fmaF64 a b c => s!"({emitExprRust a}).mul_add({emitExprRust b}, {emitExprRust c})"
+  | .absF64 a => s!"({emitExprRust a}).abs()"
+  | .ifF64 cond t e => s!"(if {emitBoolRustTop cond} \{ {emitExprRustTop t} } else \{ {emitExprRustTop e} })"
   | .foldSliceF64 _ _ _ _ _ => panic! "foldSliceF64 must be emitted as a function body"
 
 /-- Emit a pure Rust expression string from `Expr .f64` without outer parentheses at top level. -/
 def emitExprRustTop : Expr .f64 → String
   | .addF64 a b => s!"{emitExprRust a} + {emitExprRust b}"
+  | .subF64 a b => s!"{emitExprRust a} - {emitExprRust b}"
   | .mulF64 a b => s!"{emitExprRust a} * {emitExprRust b}"
+  | .ifF64 cond t e => s!"if {emitBoolRustTop cond} \{ {emitExprRustTop t} } else \{ {emitExprRustTop e} }"
   | e => emitExprRust e
 
 /-- Emit a pure Rust boolean expression string from `Expr .bool`. -/
@@ -50,6 +56,7 @@ def emitBoolRust : Expr .bool → String
   | .var name .bool => name
   | .ltF64 a b => s!"({emitExprRust a} < {emitExprRust b})"
   | .gtF64 a b => s!"({emitExprRust a} > {emitExprRust b})"
+  | .geF64 a b => s!"({emitExprRust a} >= {emitExprRust b})"
   | .isSignNeg a => s!"({emitExprRust a}).is_sign_negative()"
   | .andBool a b => s!"({emitBoolRust a} && {emitBoolRust b})"
   | .orBool a b => s!"({emitBoolRust a} || {emitBoolRust b})"
@@ -59,30 +66,62 @@ def emitBoolRust : Expr .bool → String
 def emitBoolRustTop : Expr .bool → String
   | .ltF64 a b => s!"{emitExprRust a} < {emitExprRust b}"
   | .gtF64 a b => s!"{emitExprRust a} > {emitExprRust b}"
+  | .geF64 a b => s!"{emitExprRust a} >= {emitExprRust b}"
   | .andBool a b => s!"{emitBoolRust a} && {emitBoolRust b}"
   | .orBool a b => s!"{emitBoolRust a} || {emitBoolRust b}"
   | .xorBool a b => s!"{emitBoolRust a} != {emitBoolRust b}"
   | e => emitBoolRust e
+end
 
+mutual
 /-- Check whether an expression references any polynomial coefficient. -/
 def usesCoeff : Expr .f64 → Bool
   | .var _ .f64 => false
   | .litF64 _ => false
   | .coeff _ => true
   | .addF64 a b => usesCoeff a || usesCoeff b
+  | .subF64 a b => usesCoeff a || usesCoeff b
   | .mulF64 a b => usesCoeff a || usesCoeff b
   | .fmaF64 a b c => usesCoeff a || usesCoeff b || usesCoeff c
+  | .absF64 a => usesCoeff a
+  | .ifF64 cond t e => usesCoeffBool cond || usesCoeff t || usesCoeff e
   | .foldSliceF64 _ _ _ init step => usesCoeff init || usesCoeff step
 
+def usesCoeffBool : Expr .bool → Bool
+  | .var _ .bool => false
+  | .ltF64 a b => usesCoeff a || usesCoeff b
+  | .gtF64 a b => usesCoeff a || usesCoeff b
+  | .geF64 a b => usesCoeff a || usesCoeff b
+  | .isSignNeg a => usesCoeff a
+  | .andBool a b => usesCoeffBool a || usesCoeffBool b
+  | .orBool a b => usesCoeffBool a || usesCoeffBool b
+  | .xorBool a b => usesCoeffBool a || usesCoeffBool b
+end
+
+mutual
 /-- Check whether an expression references variable `target`. -/
 def usesVar (target : String) : Expr .f64 → Bool
   | .var name .f64 => name == target
   | .litF64 _ => false
   | .coeff _ => false
   | .addF64 a b => usesVar target a || usesVar target b
+  | .subF64 a b => usesVar target a || usesVar target b
   | .mulF64 a b => usesVar target a || usesVar target b
   | .fmaF64 a b c => usesVar target a || usesVar target b || usesVar target c
+  | .absF64 a => usesVar target a
+  | .ifF64 cond t e => usesVarBool target cond || usesVar target t || usesVar target e
   | .foldSliceF64 _ _ _ init step => usesVar target init || usesVar target step
+
+def usesVarBool (target : String) : Expr .bool → Bool
+  | .var name .bool => name == target
+  | .ltF64 a b => usesVar target a || usesVar target b
+  | .gtF64 a b => usesVar target a || usesVar target b
+  | .geF64 a b => usesVar target a || usesVar target b
+  | .isSignNeg a => usesVar target a
+  | .andBool a b => usesVarBool target a || usesVarBool target b
+  | .orBool a b => usesVarBool target a || usesVarBool target b
+  | .xorBool a b => usesVarBool target a || usesVarBool target b
+end
 
 /-- Emit a standalone pure Rust function taking a fixed-size coefficient array. -/
 def emitPolyFn (fnName : String) (numCoeffs : Nat) (expr : Expr .f64) : String :=
@@ -119,7 +158,90 @@ def emitSignFn (fnName : String) (expr : Expr .bool) : String :=
   let body := emitBoolRustTop expr
   s!"#[inline]\npub fn {fnName}(u: f64, v: f64) -> bool \{\n    {body}\n}\n"
 
-/-- Generate the full `generated/kernels.rs` file (Phase 1 fixed-degree + Phase 2 loops & `sign_change`). -/
+/-- Emit a standalone pure Rust reduction kernel `(xs: &[f64]) -> f64`. -/
+def emitSumFn (fnName : String) (ir : SumIR) : String :=
+  match ir with
+  | .fold accName elemName init step =>
+    let initStr := emitExprRustTop init
+    let stepStr := emitExprRustTop step
+    s!"#[inline]\npub fn {fnName}(xs: &[f64]) -> f64 \{\n" ++
+    s!"    let mut {accName} = {initStr};\n" ++
+    s!"    for &{elemName} in xs \{\n" ++
+    s!"        {accName} = {stepStr};\n" ++
+    s!"    }\n" ++
+    s!"    {accName}\n" ++
+    s!"}\n"
+  | .lanes4 init _step =>
+    let z := emitExprRustTop init
+    s!"#[inline]\npub fn {fnName}(xs: &[f64]) -> f64 \{\n" ++
+    s!"    let mut a0 = {z};\n" ++
+    s!"    let mut a1 = {z};\n" ++
+    s!"    let mut a2 = {z};\n" ++
+    s!"    let mut a3 = {z};\n" ++
+    s!"    let chunks = xs.chunks_exact(4);\n" ++
+    s!"    let rem = chunks.remainder();\n" ++
+    s!"    for c in chunks \{\n" ++
+    s!"        a0 += c[0];\n" ++
+    s!"        a1 += c[1];\n" ++
+    s!"        a2 += c[2];\n" ++
+    s!"        a3 += c[3];\n" ++
+    s!"    }\n" ++
+    s!"    let mut tail = {z};\n" ++
+    s!"    for &x in rem \{\n" ++
+    s!"        tail += x;\n" ++
+    s!"    }\n" ++
+    s!"    (a0 + a1) + (a2 + a3) + tail\n" ++
+    s!"}\n"
+  | .neumaier 4 tExpr cDelta =>
+    let tStr := emitExprRustTop tExpr
+    let cStr := emitExprRustTop cDelta
+    let z := emitExprRustTop (.litF64 0)
+    s!"#[inline]\npub fn {fnName}(xs: &[f64]) -> f64 \{\n" ++
+    s!"    let mut sv = [{z}; 4];\n" ++
+    s!"    let mut cv = [{z}; 4];\n" ++
+    s!"    let chunks = xs.chunks_exact(4);\n" ++
+    s!"    let rem = chunks.remainder();\n" ++
+    s!"    for ch in chunks \{\n" ++
+    s!"        for lane in 0..4 \{\n" ++
+    s!"            let s = sv[lane];\n" ++
+    s!"            let x = ch[lane];\n" ++
+    s!"            let t = {tStr};\n" ++
+    s!"            cv[lane] += {cStr};\n" ++
+    s!"            sv[lane] = t;\n" ++
+    s!"        }\n" ++
+    s!"    }\n" ++
+    s!"    let mut s = {z};\n" ++
+    s!"    let mut c = {z};\n" ++
+    s!"    for lane in 0..4 \{\n" ++
+    s!"        for x in [sv[lane], cv[lane]] \{\n" ++
+    s!"            let t = {tStr};\n" ++
+    s!"            c += {cStr};\n" ++
+    s!"            s = t;\n" ++
+    s!"        }\n" ++
+    s!"    }\n" ++
+    s!"    for &x in rem \{\n" ++
+    s!"        let t = {tStr};\n" ++
+    s!"        c += {cStr};\n" ++
+    s!"        s = t;\n" ++
+    s!"    }\n" ++
+    s!"    s + c\n" ++
+    s!"}\n"
+  | .neumaier _ tExpr cDelta =>
+    let tStr := emitExprRustTop tExpr
+    let cStr := emitExprRustTop cDelta
+    let z := emitExprRustTop (.litF64 0)
+    s!"#[inline]\npub fn {fnName}(xs: &[f64]) -> f64 \{\n" ++
+    s!"    let mut s = {z};\n" ++
+    s!"    let mut c = {z};\n" ++
+    s!"    for &x in xs \{\n" ++
+    s!"        let t = {tStr};\n" ++
+    s!"        c += {cStr};\n" ++
+    s!"        s = t;\n" ++
+    s!"    }\n" ++
+    s!"    s + c\n" ++
+    s!"}\n"
+
+/-- Generate the full `generated/kernels.rs` file (Phase 1 fixed-degree + Phase 2 loops & `sign_change` + Phase 3 `sum_dot`). -/
 def generatePhase1Rust : String :=
   let header :=
     "//! AUTO-GENERATED by `06-mini-fiat-ir/lean` (MiniFiat.CodegenRust).\n" ++
@@ -146,7 +268,12 @@ def generatePhase1Rust : String :=
     -- Phase 2: `sign_change` predicate and negative-test variants
     emitSignFn "sign_change" signChangeIR,
     emitSignFn "sign_change_naive_product_bug" signChangeNaiveProductBugIR,
-    emitSignFn "sign_change_sign_bit_only_bug" signChangeSignBitOnlyBugIR
+    emitSignFn "sign_change_sign_bit_only_bug" signChangeSignBitOnlyBugIR,
+    -- Phase 3: `sum_dot` reduction kernels (naive, 4-lane, Neumaier, 4-lane Neumaier)
+    emitSumFn "sum_naive" sumNaiveIR,
+    emitSumFn "sum_lanes4" sumLanes4IR,
+    emitSumFn "sum_neumaier" sumNeumaierIR,
+    emitSumFn "sum_neumaier_lanes4" sumNeumaierLanes4IR
   ]
   header ++ String.intercalate "\n" fns
 

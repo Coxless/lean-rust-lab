@@ -24,20 +24,24 @@ inductive IterDir where
   | fwd
   deriving Repr, DecidableEq
 
-/-- Typed expression IR for pure numerical kernels (Phase 1: `f64` core, Phase 2: loops & bool). -/
+/-- Typed expression IR for pure numerical kernels (Phase 1: `f64` core, Phase 2: loops & bool, Phase 3: Neumaier). -/
 inductive Expr : Ty → Type where
   | var          (name : String) (t : Ty) : Expr t
   | litF64       (bits : UInt64) : Expr .f64
   | coeff        (idx : Nat) : Expr .f64
   | addF64       (a b : Expr .f64) : Expr .f64
+  | subF64       (a b : Expr .f64) : Expr .f64
   | mulF64       (a b : Expr .f64) : Expr .f64
   | fmaF64       (a b c : Expr .f64) : Expr .f64
+  | absF64       (a : Expr .f64) : Expr .f64
+  | ifF64        (cond : Expr .bool) (t e : Expr .f64) : Expr .f64
   /-- Phase 2: slice fold/reduction loop over `coeffs : &[f64]`. -/
   | foldSliceF64 (dir : IterDir) (accName elemName : String)
                  (init step : Expr .f64) : Expr .f64
-  /-- Phase 2: minimal comparison and boolean operators for `sign_change`. -/
+  /-- Phase 2/3: minimal comparison and boolean operators for `sign_change` and Neumaier. -/
   | ltF64        (a b : Expr .f64) : Expr .bool
   | gtF64        (a b : Expr .f64) : Expr .bool
+  | geF64        (a b : Expr .f64) : Expr .bool
   | isSignNeg    (a : Expr .f64) : Expr .bool
   | andBool      (a b : Expr .bool) : Expr .bool
   | orBool       (a b : Expr .bool) : Expr .bool
@@ -113,5 +117,49 @@ def signChangeNaiveProductBugIR : Expr .bool :=
 /-- Intentionally broken `sign_change`: sign-bit XOR without zero/NaN guards. -/
 def signChangeSignBitOnlyBugIR : Expr .bool :=
   .xorBool (.isSignNeg (.var "u" .f64)) (.isSignNeg (.var "v" .f64))
+
+-- ---------------------------------------------------------------------------
+-- Phase 3 IR builders: `sum_dot` (naive, 4-lane ILP, Neumaier compensated)
+-- ---------------------------------------------------------------------------
+
+/--
+Phase 3: reduction kernel IR over `xs : &[f64]`.
+Each variant reuses `Expr .f64` / `Expr .bool` for its inner step expressions so
+that proofs and pure Rust code generation share the exact same AST.
+-/
+inductive SumIR where
+  /-- Single-accumulator left-to-right fold over `xs`. -/
+  | fold (accName elemName : String) (init step : Expr .f64)
+  /-- 4-lane accumulator reduction using `chunks_exact(4)` + remainder. -/
+  | lanes4 (init step : Expr .f64)
+  /-- Neumaier compensated summation (`lanes = 1` or `lanes = 4` via `chunks_exact(4)`). -/
+  | neumaier (lanes : Nat) (tExpr cDelta : Expr .f64)
+
+/-- Naive left-to-right sum: `acc = acc + x`. -/
+def sumNaiveIR : SumIR :=
+  .fold "acc" "x" (.litF64 0) (.addF64 (.var "acc" .f64) (.var "x" .f64))
+
+/-- 4-lane accumulator sum: `a0..a3` updated in parallel via `chunks_exact(4)`. -/
+def sumLanes4IR : SumIR :=
+  .lanes4 (.litF64 0) (.addF64 (.var "acc" .f64) (.var "x" .f64))
+
+/-- Neumaier running sum expression: `t = s + x`. -/
+def neumaierTExpr : Expr .f64 :=
+  .addF64 (.var "s" .f64) (.var "x" .f64)
+
+/-- Neumaier compensation delta: `if |s| >= |x| then (s - t) + x else (x - t) + s`. -/
+def neumaierCDelta : Expr .f64 :=
+  .ifF64
+    (.geF64 (.absF64 (.var "s" .f64)) (.absF64 (.var "x" .f64)))
+    (.addF64 (.subF64 (.var "s" .f64) (.var "t" .f64)) (.var "x" .f64))
+    (.addF64 (.subF64 (.var "x" .f64) (.var "t" .f64)) (.var "s" .f64))
+
+/-- Single-accumulator Neumaier compensated sum. -/
+def sumNeumaierIR : SumIR :=
+  .neumaier 1 neumaierTExpr neumaierCDelta
+
+/-- 4-lane Neumaier compensated sum (`chunks_exact(4)` + Neumaier merge + remainder). -/
+def sumNeumaierLanes4IR : SumIR :=
+  .neumaier 4 neumaierTExpr neumaierCDelta
 
 end MiniFiat

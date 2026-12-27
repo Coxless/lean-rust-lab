@@ -192,4 +192,130 @@ theorem evalBool_naiveProduct_eq_spec_on_int (env : IntEnv) :
   · have : ¬(env "u" * env "v" < 0) := Int.not_lt.mpr (Int.mul_nonneg (Int.le_of_lt hu) (Int.le_of_lt hv))
     simp [hu, hv, this]; omega
 
+-- ---------------------------------------------------------------------------
+-- Phase 3 proofs: `sum_dot` (naive, 4-lane ILP, Neumaier compensated)
+-- ---------------------------------------------------------------------------
+
+/-- `sumNaiveIR` equals `sumSpec` for all integer lists. -/
+theorem evalSumInt_sumNaive_eq_spec (xs : List Int) :
+    evalSumInt xs sumNaiveIR = sumSpec xs := by
+  simp [evalSumInt, sumNaiveIR, sumSpec, evalIntSlice]
+
+/-- `foldl (· + ·)` with arbitrary initial accumulator shifts by that accumulator. -/
+private theorem foldl_add_init (xs : List Int) (init : Int) :
+    xs.foldl (· + ·) init = init + xs.foldl (· + ·) 0 := by
+  induction xs generalizing init with
+  | nil => simp
+  | cons x xs ih =>
+    simp only [List.foldl_cons]
+    rw [ih (init + x), ih (0 + x)]
+    omega
+
+/-- Helper for 4-lane accumulator reduction over `Int`. -/
+private theorem evalSumInt_lanes4_go_eq (rest : List Int) (a0 a1 a2 a3 : Int) :
+    evalSumInt.goLanes4 (.litF64 0) (· + ·) rest a0 a1 a2 a3 =
+      (a0 + a1) + (a2 + a3) + rest.foldl (· + ·) 0 := by
+  unfold evalSumInt.goLanes4
+  match rest with
+  | x0 :: x1 :: x2 :: x3 :: tail =>
+    dsimp only
+    rw [evalSumInt_lanes4_go_eq tail (a0 + x0) (a1 + x1) (a2 + x2) (a3 + x3)]
+    simp only [List.foldl_cons]
+    rw [foldl_add_init tail ((((0 + x0) + x1) + x2) + x3)]
+    omega
+  | [] => simp [evalIntSlice]
+  | [x0] => simp [evalIntSlice]
+  | [x0, x1] => simp [evalIntSlice]
+  | [x0, x1, x2] => simp [evalIntSlice]
+termination_by rest.length
+
+/-- 4-lane accumulator sum equals `sumSpec` for ALL list lengths (including remainder 0..3). -/
+theorem evalSumInt_sumLanes4_eq_spec (xs : List Int) :
+    evalSumInt xs sumLanes4IR = sumSpec xs := by
+  simp only [evalSumInt, sumLanes4IR, sumSpec, evalIntSlice]
+  have hfun : (fun acc x : Int =>
+      (if ("acc" == "acc") = true then acc else if ("acc" == "x") = true then x else 0) +
+      (if ("x" == "acc") = true then acc else if ("x" == "x") = true then x else 0)) =
+      (· + ·) := by
+    funext acc x; simp
+  have hz : (if ((0 : UInt64) == 0) = true then (0 : Int) else Int.ofNat (UInt64.toNat 0)) = 0 := rfl
+  rw [hfun, hz, evalSumInt_lanes4_go_eq]
+  omega
+
+/--
+In exact `Int` arithmetic (no rounding error), the Neumaier compensation delta
+always evaluates to `0`, so `neumaierStepInt` simplifies to `(s + x, c)`.
+-/
+private theorem neumaierStepInt_eq_exact (s c x : Int) :
+    neumaierStepInt neumaierTExpr neumaierCDelta (s, c) x = (s + x, c) := by
+  unfold neumaierStepInt neumaierTExpr neumaierCDelta
+  simp only [evalIntSlice, evalIntSlice.evalBoolSlice]
+  by_cases h : Int.ofNat s.natAbs ≥ Int.ofNat x.natAbs
+  · simp; omega
+  · simp; omega
+
+/-- Folding `neumaierStepInt` over `xs` yields `(init + sum xs, c)` on `Int`. -/
+private theorem foldl_neumaierStepInt_eq (xs : List Int) (s c : Int) :
+    xs.foldl (neumaierStepInt neumaierTExpr neumaierCDelta) (s, c) =
+      (xs.foldl (· + ·) s, c) := by
+  induction xs generalizing s c with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.foldl_cons, neumaierStepInt_eq_exact]
+    exact ih (s + x) c
+
+/-- Single-accumulator Neumaier sum equals `sumSpec` for all integer lists. -/
+theorem evalSumInt_sumNeumaier_eq_spec (xs : List Int) :
+    evalSumInt xs sumNeumaierIR = sumSpec xs := by
+  simp only [evalSumInt, sumNeumaierIR, sumSpec]
+  rw [foldl_neumaierStepInt_eq]
+  omega
+
+/-- Helper for 4-lane Neumaier reduction over `Int`. -/
+private theorem evalSumInt_neumaierLanes4_go_eq (rest : List Int)
+    (st0 st1 st2 st3 : Int × Int) :
+    evalSumInt.goNeumaier4 neumaierTExpr neumaierCDelta rest st0 st1 st2 st3 =
+      (st0.1 + st0.2) + (st1.1 + st1.2) + (st2.1 + st2.2) + (st3.1 + st3.2) +
+        rest.foldl (· + ·) 0 := by
+  unfold evalSumInt.goNeumaier4
+  match rest with
+  | x0 :: x1 :: x2 :: x3 :: tail =>
+    dsimp only
+    rcases st0 with ⟨s0, c0⟩
+    rcases st1 with ⟨s1, c1⟩
+    rcases st2 with ⟨s2, c2⟩
+    rcases st3 with ⟨s3, c3⟩
+    rw [neumaierStepInt_eq_exact, neumaierStepInt_eq_exact,
+        neumaierStepInt_eq_exact, neumaierStepInt_eq_exact]
+    rw [evalSumInt_neumaierLanes4_go_eq tail]
+    simp only [List.foldl_cons]
+    rw [foldl_add_init tail ((((0 + x0) + x1) + x2) + x3)]
+    omega
+  | [] | [_] | [_, _] | [_, _, _] =>
+    simp only [List.foldl_cons, List.foldl_nil, neumaierStepInt_eq_exact]
+    omega
+termination_by rest.length
+
+/-- 4-lane Neumaier sum equals `sumSpec` for ALL list lengths (including remainder 0..3). -/
+theorem evalSumInt_sumNeumaierLanes4_eq_spec (xs : List Int) :
+    evalSumInt xs sumNeumaierLanes4IR = sumSpec xs := by
+  simp only [evalSumInt, sumNeumaierLanes4IR, sumSpec]
+  rw [evalSumInt_neumaierLanes4_go_eq]
+  omega
+
+/--
+Note on `Int` vs IEEE 754 `f64` model limitation:
+In exact `Int` arithmetic, `sumNaiveIR`, `sumLanes4IR`, `sumNeumaierIR`, and
+`sumNeumaierLanes4IR` are all extensionally equal. Catastrophic cancellation
+(e.g. `[1.0, 1e100, 1.0, -1e100]`) only appears under finite-precision `Binary64` / `f64`,
+which is verified in Phase 4 (`MiniFiat/FloatLibCheck.lean`) and `verify.py`.
+-/
+theorem evalSumInt_all_variants_eq (xs : List Int) :
+    evalSumInt xs sumNaiveIR = evalSumInt xs sumLanes4IR ∧
+    evalSumInt xs sumLanes4IR = evalSumInt xs sumNeumaierIR ∧
+    evalSumInt xs sumNeumaierIR = evalSumInt xs sumNeumaierLanes4IR := by
+  rw [evalSumInt_sumNaive_eq_spec, evalSumInt_sumLanes4_eq_spec,
+      evalSumInt_sumNeumaier_eq_spec, evalSumInt_sumNeumaierLanes4_eq_spec]
+  exact ⟨rfl, rfl, rfl⟩
+
 end MiniFiat

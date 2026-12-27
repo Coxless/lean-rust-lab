@@ -107,3 +107,77 @@ pub fn sign_change_naive_product_bug(u: f64, v: f64) -> bool {
 pub fn sign_change_sign_bit_only_bug(u: f64, v: f64) -> bool {
     (u).is_sign_negative() != (v).is_sign_negative()
 }
+
+#[inline]
+pub fn sum_naive(xs: &[f64]) -> f64 {
+    let mut acc = f64::from_bits(0x0000000000000000_u64);
+    for &x in xs {
+        acc = acc + x;
+    }
+    acc
+}
+
+#[inline]
+pub fn sum_lanes4(xs: &[f64]) -> f64 {
+    let mut a0 = f64::from_bits(0x0000000000000000_u64);
+    let mut a1 = f64::from_bits(0x0000000000000000_u64);
+    let mut a2 = f64::from_bits(0x0000000000000000_u64);
+    let mut a3 = f64::from_bits(0x0000000000000000_u64);
+    let chunks = xs.chunks_exact(4);
+    let rem = chunks.remainder();
+    for c in chunks {
+        a0 += c[0];
+        a1 += c[1];
+        a2 += c[2];
+        a3 += c[3];
+    }
+    let mut tail = f64::from_bits(0x0000000000000000_u64);
+    for &x in rem {
+        tail += x;
+    }
+    (a0 + a1) + (a2 + a3) + tail
+}
+
+#[inline]
+pub fn sum_neumaier(xs: &[f64]) -> f64 {
+    let mut s = f64::from_bits(0x0000000000000000_u64);
+    let mut c = f64::from_bits(0x0000000000000000_u64);
+    for &x in xs {
+        let t = s + x;
+        c += if (s).abs() >= (x).abs() { (s - t) + x } else { (x - t) + s };
+        s = t;
+    }
+    s + c
+}
+
+#[inline]
+pub fn sum_neumaier_lanes4(xs: &[f64]) -> f64 {
+    let mut sv = [f64::from_bits(0x0000000000000000_u64); 4];
+    let mut cv = [f64::from_bits(0x0000000000000000_u64); 4];
+    let chunks = xs.chunks_exact(4);
+    let rem = chunks.remainder();
+    for ch in chunks {
+        for lane in 0..4 {
+            let s = sv[lane];
+            let x = ch[lane];
+            let t = s + x;
+            cv[lane] += if (s).abs() >= (x).abs() { (s - t) + x } else { (x - t) + s };
+            sv[lane] = t;
+        }
+    }
+    let mut s = f64::from_bits(0x0000000000000000_u64);
+    let mut c = f64::from_bits(0x0000000000000000_u64);
+    for lane in 0..4 {
+        for x in [sv[lane], cv[lane]] {
+            let t = s + x;
+            c += if (s).abs() >= (x).abs() { (s - t) + x } else { (x - t) + s };
+            s = t;
+        }
+    }
+    for &x in rem {
+        let t = s + x;
+        c += if (s).abs() >= (x).abs() { (s - t) + x } else { (x - t) + s };
+        s = t;
+    }
+    s + c
+}

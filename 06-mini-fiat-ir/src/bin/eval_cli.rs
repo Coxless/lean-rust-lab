@@ -40,6 +40,22 @@ fn main() {
             continue;
         }
 
+        if matches!(
+            name,
+            "sum_naive" | "sum_lanes4" | "sum_neumaier" | "sum_neumaier_lanes4"
+        ) {
+            let xs: Vec<f64> = parts[1..].iter().map(|s| parse_hex_f64(s)).collect();
+            let result = match name {
+                "sum_naive" => sum_naive(&xs),
+                "sum_lanes4" => sum_lanes4(&xs),
+                "sum_neumaier" => sum_neumaier(&xs),
+                "sum_neumaier_lanes4" => sum_neumaier_lanes4(&xs),
+                _ => unreachable!(),
+            };
+            writeln!(out, "{}", fmt_hex_f64(result)).expect("write line");
+            continue;
+        }
+
         let x = parse_hex_f64(parts[1]);
         let coeffs: Vec<f64> = parts[2..].iter().map(|s| parse_hex_f64(s)).collect();
 

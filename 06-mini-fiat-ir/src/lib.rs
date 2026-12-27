@@ -63,4 +63,72 @@ mod tests {
         assert!(sign_change_sign_bit_only_bug(-0.0, 1.0));
         assert!(sign_change_sign_bit_only_bug(-1.0, f64::NAN));
     }
+
+    #[test]
+    fn phase3_sum_cases() {
+        let empty: [f64; 0] = [];
+        assert_eq!(sum_naive(&empty), 0.0);
+        assert_eq!(sum_lanes4(&empty), 0.0);
+        assert_eq!(sum_neumaier(&empty), 0.0);
+        assert_eq!(sum_neumaier_lanes4(&empty), 0.0);
+
+        let simple = [1.0, 2.0, 3.0, 4.0, 5.0];
+        assert_eq!(sum_naive(&simple), 15.0);
+        assert_eq!(sum_lanes4(&simple), 15.0);
+        assert_eq!(sum_neumaier(&simple), 15.0);
+        assert_eq!(sum_neumaier_lanes4(&simple), 15.0);
+
+        let cancel = [1.0, 1e100, 1.0, -1e100];
+        assert_eq!(sum_naive(&cancel), 0.0); // expected cancellation failure
+        assert_eq!(sum_neumaier(&cancel), 2.0);
+        assert_eq!(sum_neumaier_lanes4(&cancel), 2.0);
+
+        let mixed = [1e16, 1.0, 1.0, 1.0, 1.0, -1e16];
+        assert_eq!(sum_naive(&mixed), 0.0); // expected cancellation failure
+        assert_eq!(sum_neumaier(&mixed), 4.0);
+        assert_eq!(sum_neumaier_lanes4(&mixed), 4.0);
+    }
+}
+
+#[cfg(kani)]
+mod kani_proofs {
+    use super::*;
+
+    #[kani::proof]
+    fn check_sign_change_matches_spec_all_f64() {
+        let u: f64 = kani::any();
+        let v: f64 = kani::any();
+        let expected = (u < 0.0 && v > 0.0) || (u > 0.0 && v < 0.0);
+        assert_eq!(sign_change(u, v), expected);
+        assert_eq!(sign_change(u, v), sign_change(v, u));
+        assert!(!sign_change(u, u));
+    }
+
+    #[kani::proof]
+    #[kani::should_panic]
+    fn negative_sign_change_naive_product_underflows() {
+        let u: f64 = kani::any();
+        let v: f64 = kani::any();
+        kani::assume(u.is_finite() && v.is_finite() && u != 0.0 && v != 0.0);
+        assert_eq!(sign_change_naive_product_bug(u, v), sign_change(u, v));
+    }
+
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn check_poly_horner_no_panic() {
+        let coeffs: [f64; 4] = [kani::any(), kani::any(), kani::any(), kani::any()];
+        let x: f64 = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= 4);
+        let _ = poly_horner(&coeffs[..len], x);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn check_sum_neumaier_no_panic() {
+        let xs: [f64; 4] = [kani::any(), kani::any(), kani::any(), kani::any()];
+        let len: usize = kani::any();
+        kani::assume(len <= 4);
+        let _ = sum_neumaier(&xs[..len]);
+    }
 }

@@ -30,6 +30,12 @@ fn make_poly_9() -> [f64; 9] {
     out
 }
 
+fn make_vec(n: usize, seed: f64) -> Vec<f64> {
+    (0..n)
+        .map(|i| ((i as f64 * 0.618_033_988_749_895 + seed).sin()) * 1.5)
+        .collect()
+}
+
 fn main() {
     let coeffs = make_poly_9();
     let x = black_box(0.75_f64);
@@ -47,4 +53,16 @@ fn main() {
     bench_fn("poly_horner_fma (slice loop)", iters, || {
         poly_horner_fma(black_box(&coeffs[..]), x)
     });
+
+    println!("\n=== 06-mini-fiat-ir Phase 3: sum_dot ===");
+    for &(len, iters) in &[(64, 1_000_000), (1024, 100_000), (16384, 10_000), (65536, 2_000)] {
+        let xs = make_vec(len, 0.1);
+        println!("-- len {len} --");
+        bench_fn("sum_naive", iters, || sum_naive(black_box(&xs)));
+        bench_fn("sum_lanes4", iters, || sum_lanes4(black_box(&xs)));
+        bench_fn("sum_neumaier", iters, || sum_neumaier(black_box(&xs)));
+        bench_fn("sum_neumaier_lanes4", iters, || {
+            sum_neumaier_lanes4(black_box(&xs))
+        });
+    }
 }
