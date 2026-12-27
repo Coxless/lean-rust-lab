@@ -1,0 +1,11 @@
+[package]
+name = "kani-harnesses"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "kani_harnesses"
+path = "src/lib.rs"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
