@@ -48,8 +48,23 @@ fn main() {
     assert_eq!(subjects::sum_neumaier(vec![1.0, 1e100, 1.0, -1e100]), 2.0);
     println!("Functional & negative checks: OK");
 
-    // 2. Performance comparison (note: leanfran API takes owned Vec<f64>, so clone cost is part of real call cost,
-    //    we also report pure Vec-reuse via leanfran's inner rt::Array<f64> would be smaller but still boxed).
+    // 2. Performance comparison (note: leanfran public API takes owned Vec<f64>,
+    //    so we also measure raw Vec::clone() overhead to isolate runtime boxing cost).
+    println!("\n=== leanfran generated Rust: Vec::clone() baseline ===");
+    for &(len, iters) in &[(9, 500_000), (17, 200_000), (65, 100_000), (257, 20_000), (64, 200_000), (1024, 20_000), (16384, 2_000)] {
+        let v = make_vec(len, 0.3);
+        let start = Instant::now();
+        let mut sink = 0.0_f64;
+        for _ in 0..iters {
+            let cloned = black_box(v.clone());
+            sink += cloned[0];
+        }
+        let elapsed = start.elapsed();
+        black_box(sink);
+        let ns_per_iter = elapsed.as_nanos() as f64 / iters as f64;
+        println!("{:<36} {ns_per_iter:>10.2} ns/iter  (iters={iters})", format!("vec_clone_len{len}"));
+    }
+
     println!("\n=== leanfran generated Rust: Perf A (poly_horner) ===");
     for &(deg, iters) in &[(8, 500_000), (16, 200_000), (64, 100_000), (256, 20_000)] {
         let coeffs = make_poly(deg + 1);

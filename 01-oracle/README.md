@@ -49,6 +49,10 @@ RUSTFLAGS="-C target-cpu=native" cargo build --release --bin bench --target-dir 
 
 ### 実行性能（Perf A / Perf B）
 
+> 測定方法注記：[`src/bin/bench.rs`](src/bin/bench.rs) による `std::time::Instant` の単発計測値（ウォームアップあり・中央値/標準偏差なし・環境依存の参考値）。
+> `poly_estrin` / `poly_estrin_fma` は `STACK_CAP = 64` を超える `deg = 256`（係数長 257）で毎回 `Vec::with_capacity` によるヒープ確保を行っている（そのオーバーヘッド込みでも非 FMA 環境では Horner 比 1.90x 高速）。
+> なお `dot_neumaier_lanes4` は本ベースラインでは未実装（`dot_naive`, `dot_lanes4_fma`, `dot_neumaier` のみ比較）。
+
 #### Perf A: `poly_eval`（ns/iter）
 
 | 次数 | 実装 | デフォルト target | `target-cpu=native` (FMA) | 備考 |

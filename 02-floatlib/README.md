@@ -47,16 +47,16 @@ lake build       # 初回フルビルド 6m31s / 増分ビルド 4.48s
 ## 保証範囲（4 区分）
 
 - **Proved（証明済み）**:
-  - 上記の IEEE 754 `Binary64` 具体値・負例定理（Lean カーネルで `float_decide` 検証、`native_decide` 不使用、`sorry` ゼロ）
-  - `ExecFloat.Proof.add_eq_spec` を経由した全 `Binary64` 入力に対する加算仕様一致
+  - 上記の IEEE 754 `Binary64` **具体値・負例定理**（Lean カーネルで `float_decide` 検証、`native_decide` 不使用、`sorry` ゼロ）。位置づけとしては「**カーネル検証されたリグレッションテスト**」であり、任意入力に対する全称命題ではない点に注意。
+  - `ExecFloat.Proof.add_eq_spec` を経由した全 `Binary64` 入力に対する加算仕様一致（全称定理）。
 - **Tested（テスト済み）**:
   - Rust 実装と `FloatLib` 仕様の突合せ（`01-oracle` のテスト・オラクルと共通）
 - **Assumed（仮定）**:
   - **Rust 実装と Lean `Binary64` 定義の対応**: Rust の `f64` コードが `FloatLibLab.lean` の定義と一致すること自体は機械証明されていない（別プロセス検証または `05-kani` で補完）
   - `FloatLib` が前提とする信頼基盤（`FloatLib/TRUST.md`）
 - **Out of scope（対象外）**:
-  - `poly_eval` / `sum_dot` の任意長・任意入力に対する `roundoff mixed theorem` 形式の記号的丸め誤差境界の完全導出（今回は `float_decide` と `ExecFloat.Proof` を実測検証。ライブラリ側には `FloatLib.Tactic.Roundoff` が存在する）
-  - `bisect` の `f64::midpoint` の全入力停止性証明
+  - `signChange64` の対称性・非反射性等の独自全称定理、および `poly_eval` / `sum_dot` の任意長・任意入力に対する `roundoff mixed theorem` 形式の記号的丸め誤差境界の完全導出（ライブラリ側には `ExecFloat.Proof.*` や `FloatLib.Tactic.Roundoff` が存在する）
+  - `bisect`（`f64::midpoint` の全入力停止性証明を含む）と `poly_estrin` / `sum_lanes4`
   - 超越関数（ケプラー方程式等）
 
 ## 詰まった点・失敗例（正直な記録）

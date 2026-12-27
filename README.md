@@ -37,12 +37,25 @@ Shared reference values, negative tests, and benchmark inputs live in [`common/`
 
 ## Comparison Matrix (Measured)
 
+See [`ARTICLE.ja.md`](ARTICLE.ja.md) for the Japanese technical article draft.
+
+### Coverage Matrix (4 Subjects × 5 Approaches)
+
+| Subject | `01-oracle` | `02-floatlib` | `03-hax-aeneas` | `04-lean-to-rust` | `05-kani` |
+|---|---|---|---|---|---|
+| `sign_change` | Yes (`Int` proofs + `Dyadic`/`Float`) | Yes (concrete `float_decide`) | No (`f64` literal fails; `i64` control passes) | Yes (runs; slow) | Yes (all $2^{128}$ pairs, 0.11s) |
+| `bisect` | Yes (`Int` invariant + oracle) | No (not implemented) | No (early loop `return` unsupported) | No (closures untested) | Partial (`\|x\| x`, `max_iter <= 4`) |
+| `poly_eval` | Yes (Horner/Estrin, FMA ±, `Int` proofs) | Partial (concrete Horner/FMA `float_decide`) | No (`f64` literal fails) | Partial (Horner only; 9–63x slower) | Partial (bounded panic-freedom) |
+| `sum_dot` | Yes (naive/Neumaier/lanes4, `Int` proofs) | Partial (concrete sum `float_decide` + `add_eq_spec`) | No (`f64` literal fails) | Partial (sum only; 14–142x slower) | Partial (bounded / length check) |
+
+### Summary
+
 | Approach | Runtime perf & opt freedom | Rust idiomaticity | Setup / DX | Proof / check strength | Notes |
 |---|---|---|---|---|---|
-| [`01-oracle`](01-oracle/) | **Best (zero restriction)**: native FMA `poly_horner_fma` 2.56ns (deg 8), `sum_lanes4` 6.58ns (len 64) | **Best**: dependency-free pure Rust (`impl FnMut`, `midpoint`, `mul_add`, `chunks_exact`) | **Good**: Lean `4.37.1` build **0.96s**, zero deps | **Medium**: algebraic/invariant proofs (no `sorry`) + exact `Dyadic` oracle (58 checks, 8/8 neg caught). Rust↔Lean correspondence unproved | **Best baseline for hot-path numerical Rust** |
-| [`02-floatlib`](02-floatlib/) | **Best (zero restriction)**: Rust code completely decoupled | **Best**: same as `01-oracle` | **Heavy**: initial `lake update` **1m31s** + `lake build` **6m31s** (10,163 jobs). Incremental **4.48s** | **Strong (IEEE 754)**: `Binary64` + `float_decide` kernel-checks `-0.0`/`±1e-200`/`±5e-324`/cancellation/negative bugs (no `sorry`) | Upgrades `01-oracle` float assumptions to kernel proofs |
+| [`01-oracle`](01-oracle/) | **Best (zero restriction)**: native FMA `poly_horner_fma` 2.56ns (deg 8), `sum_lanes4` 6.58ns (len 64) | **Best**: dependency-free pure Rust (`impl FnMut`, `midpoint`, `mul_add`, `chunks_exact`) | **Good**: Lean `4.37.1` build **0.96s**, zero deps | **Medium**: `Int`-model algebraic/invariant proofs (no `sorry`) + exact `Dyadic` oracle (58 checks, 8/8 neg caught). Rust↔Lean & `f64` error bounds unproved | **Best baseline for hot-path numerical Rust** |
+| [`02-floatlib`](02-floatlib/) | **Best (zero restriction)**: Rust code completely decoupled | **Best**: same as `01-oracle` | **Heavy**: initial `lake update` **1m31s** + `lake build` **6m31s** (10,163 jobs). Incremental **4.48s** | **Strong (concrete IEEE 754 + add spec)**: `Binary64` + `float_decide` kernel-checks `-0.0`/`±1e-200`/`±5e-324`/cancellation/negative bugs (no `sorry`) | Kernel-checked regression tests + `ExecFloat.Proof.add_eq_spec` |
 | [`03-hax-aeneas`](03-hax-aeneas/) | **Blocked (`f64` unsupported)**: emits `sorry` stubs | **Very low**: `f64` literals/binops, early loop `return`, `#[derive(Debug)]` fail | **Hard**: pinned nightly (`rustc 1.102.0-nightly`), `--preset=aeneas` required | **Int-only**: control `sign_change_i64` extracts cleanly (0.32s); all `f64` functions fail | `hax 0.5.1` delegates Lean backend to `Charon`+`Aeneas`. Not viable for `f64` numerics yet |
-| [`04-lean-to-rust`](04-lean-to-rust/) | **Low (10–136x slower)**: `poly_horner` deg 8 = 162ns, `sum_naive` len 64 = 896ns | **Low**: 32 lines Lean → **5,623 lines** `unsafe` code (requires `Vec<f64>`, 1,424 warnings) | **Medium**: `leanfran v0.29.0` (Lean `4.35.0`), codegen **0.24s**. 66 Cargo deps | **Medium** (preserves Lean-side proofs) | Not dependency-free; `rt::Obj` boxing dominates runtime |
+| [`04-lean-to-rust`](04-lean-to-rust/) | **Low (9–142x slower)**: `poly_horner` deg 8 = 160ns, `sum_naive` len 64 = 932ns (`Vec::clone()` is only 0.2%–4.0%) | **Low**: 32 lines Lean → **5,623 lines** `unsafe` code (requires `Vec<f64>`, 1,424 warnings) | **Medium**: `leanfran v0.29.0` (Lean `4.35.0`), codegen **0.24s**. 66 Cargo deps | **Medium** (preserves Lean-side proofs) | Not dependency-free; `rt::Obj` boxing accounts for 96%–99.8% of runtime |
 | [`05-kani`](05-kani/) | **High (zero runtime cost)**: harnesses live in `#[cfg(kani)]` | **High**: checks `impl FnMut`, `midpoint`, slices without rewriting | **Good**: setup **36s**. `sign_change` **0.11s**, bounded loops **1–25s** | **Strong (edge cases)**: exhaustive across all $2^{128}$ `(f64, f64)` pairs for `sign_change` + auto counterexample for underflow bug | **Excellent complement to Lean proofs** for `f64` edges & panic freedom |
 
 ## Conclusion

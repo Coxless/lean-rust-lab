@@ -37,12 +37,25 @@
 
 ## 比較表（実測結果）
 
+技術記事ドラフトは [`ARTICLE.ja.md`](ARTICLE.ja.md) を参照してください。
+
+### 4 題材 × 5 方式の対応マトリクス
+
+| 題材 | `01-oracle` | `02-floatlib` | `03-hax-aeneas` | `04-lean-to-rust` | `05-kani` |
+|---|---|---|---|---|---|
+| `sign_change` | ○（`Int` 証明＋`Dyadic` / `Float` 照合） | ○（具体値 `float_decide`） | ×（`f64` 定数で失敗。対照 `i64` は ○） | ○（生成・実行可。低速） | ○（全 $2^{128}$ ペア網羅、0.11s） |
+| `bisect` | ○（`Int` 不変量証明＋オラクル） | ×（未実装） | ×（ループ早期 `return` 未対応） | ×（高階クロージャ未検証） | △（`\|x\| x`, `max_iter <= 4` のみ） |
+| `poly_eval` | ○（Horner/Estrin, FMA 有無＋`Int` 証明） | △（Horner/FMA の具体値 `float_decide`） | ×（`f64` 定数で失敗） | △（Horner のみ。9〜63x 低速） | △（有界長・パニック不在のみ） |
+| `sum_dot` | ○（naive/Neumaier/lanes4＋`Int` 証明） | △（sum 具体値 `float_decide`＋`add_eq_spec`） | ×（`f64` 定数で失敗） | △（sum のみ。14〜142x 低速） | △（有界長・長さ検査のみ） |
+
+### 総合比較
+
 | 方式 | 実行性能・最適化の自由度 | Rust コードの自然さ | 環境構築 / DX | 保証の強さ | メモ |
 |---|---|---|---|---|---|
-| [`01-oracle`](01-oracle/) | **最高（制約ゼロ）**：native FMA で `poly_horner_fma` 2.56ns（deg 8）、`sum_lanes4` 6.58ns（len 64） | **最高**：依存ゼロの自然な pure Rust（`impl FnMut`, `midpoint`, `mul_add`, `chunks_exact`） | **良好**：Lean `4.37.1` ビルド **0.96s**、外部依存 0 | **中**：代数・不変量証明（`sorry` 0）＋厳密 `Dyadic` 別プロセス検証（58 件・負例 8/8）。Rust↔Lean 対応は未証明 | **ホットパス向けベースラインとして最有力** |
-| [`02-floatlib`](02-floatlib/) | **最高（制約ゼロ）**：Rust 実装は `01-oracle` と完全分離 | **最高**：同上 | **重め**：初回 `lake update` **1m31s** + `lake build` **6m31s**（10,163 ジョブ）。増分 **4.48s** | **強（IEEE 754）**：`Binary64` + `float_decide` で `-0.0`/`±1e-200`/`±5e-324`/桁落ち/負例を Lean カーネル検証（`sorry` 0） | `01-oracle` の丸め・IEEE 754 仮定を証明に置換 |
+| [`01-oracle`](01-oracle/) | **最高（制約ゼロ）**：native FMA で `poly_horner_fma` 2.56ns（deg 8）、`sum_lanes4` 6.58ns（len 64） | **最高**：依存ゼロの自然な pure Rust（`impl FnMut`, `midpoint`, `mul_add`, `chunks_exact`） | **良好**：Lean `4.37.1` ビルド **0.96s**、外部依存 0 | **中**：`Int` モデル代数・不変量証明（`sorry` 0）＋厳密 `Dyadic` 別プロセス検証（58 件・負例 8/8）。Rust↔Lean 対応・`f64` 誤差境界は未証明 | **ホットパス向けベースラインとして最有力** |
+| [`02-floatlib`](02-floatlib/) | **最高（制約ゼロ）**：Rust 実装は `01-oracle` と完全分離 | **最高**：同上 | **重め**：初回 `lake update` **1m31s** + `lake build` **6m31s**（10,163 ジョブ）。増分 **4.48s** | **強（IEEE 754 具体値＋加算仕様）**：`Binary64` + `float_decide` で `-0.0`/`±1e-200`/`±5e-324`/桁落ち/負例を Lean カーネル検証（`sorry` 0）。独自全称定理は未導出 | カーネル検証リグレッションテスト＋`ExecFloat.Proof.add_eq_spec` |
 | [`03-hax-aeneas`](03-hax-aeneas/) | **不可（`f64` 未対応）**：抽出が `sorry` スタブで失敗 | **極小**：`f64` 定数・乗算・ループ内早期 `return`・`#[derive(Debug)]` が不可 | **難**：nightly 固定（`rustc 1.102.0-nightly`）、`--preset=aeneas` 必須 | **整数のみ可**：対照群 `sign_change_i64` は 0.32s で正常抽出。全 `f64` 関数は失敗 | `hax 0.5.1` は内部で `Charon`+`Aeneas` を呼ぶ。現時点では数値計算不向き |
-| [`04-lean-to-rust`](04-lean-to-rust/) | **低（10〜136x 低速）**：`poly_horner` deg 8 = 162ns、`sum_naive` len 64 = 896ns | **低**：32 行 Lean → **5,623 行** `unsafe` 生成（`Vec<f64>` 必須、警告 1,424 件） | **中**：`leanfran v0.29.0`（Lean `4.35.0`）、生成 **0.24s**。66 crate 依存 | **中**（Lean 側証明をそのまま変換可能） | 依存ゼロ出力は不可。`rt::Obj` ボクシングがホットパスのボトルネック |
+| [`04-lean-to-rust`](04-lean-to-rust/) | **低（9〜142x 低速）**：`poly_horner` deg 8 = 160ns、`sum_naive` len 64 = 932ns（うち `Vec::clone()` は 0.2%〜4.0%） | **低**：32 行 Lean → **5,623 行** `unsafe` 生成（`Vec<f64>` 必須、警告 1,424 件） | **中**：`leanfran v0.29.0`（Lean `4.35.0`）、生成 **0.24s**。66 crate 依存 | **中**（Lean 側証明をそのまま変換可能） | 依存ゼロ出力は不可。`rt::Obj` ボクシングが支配的（96%〜99.8%） |
 | [`05-kani`](05-kani/) | **高（実行時ゼロ負荷）**：本番コード無改修（`#[cfg(kani)]` 分離） | **高**：`impl FnMut`, `midpoint`, スライスもそのまま検査可能 | **良好**：導入 **36s**。`sign_change` **0.11s**、有界ループ **1〜25s** | **強（境界・網羅）**：全 $2^{128}$ 通りの `(f64, f64)` ペアで `sign_change` 完全検証＋負例反例検出 | **Lean の補完として極めて有効**（特に `f64` 境界とパニック不在） |
 
 ## 結論（実測に基づく推奨構成）

@@ -48,20 +48,21 @@ cargo run --release
 
 ### 実行性能比較（手書き pure Rust `01-oracle` vs `leanfran` 生成 Rust）
 
-| 題材・サイズ | `01-oracle`（通常） | `01-oracle`（最適化版） | `leanfran` 生成 Rust | 速度比（vs 通常 / vs 最適化版） |
-|---|---|---|---|---|
-| `poly_horner` deg 8 | 4.99 ns | 2.56 ns (`horner_fma` native) | **162.00 ns** | **32.5x 低速** / **63.3x 低速** |
-| `poly_horner` deg 16 | 9.23 ns | 8.55 ns (`horner_fma` native) | **263.90 ns** | **28.6x 低速** / **30.9x 低速** |
-| `poly_horner` deg 64 | 67.38 ns | 32.98 ns (`horner_fma` native) | **970.33 ns** | **14.4x 低速** / **29.4x 低速** |
-| `poly_horner` deg 256 | 390.73 ns | 180.01 ns (`horner_fma` native) | **3,648.88 ns** | **9.3x 低速** / **20.3x 低速** |
-| `sum_naive` len 64 | 30.12 ns | 6.58 ns (`sum_lanes4` native) | **896.09 ns** | **29.7x 低速** / **136.2x 低速** |
-| `sum_neumaier` len 64 | 79.78 ns | 51.35 ns (`neumaier_lanes4` native) | **2,272.59 ns** | **28.5x 低速** / **44.3x 低速** |
-| `sum_naive` len 1024 | 839.26 ns | 185.13 ns (`sum_lanes4` native) | **12,453.63 ns** | **14.8x 低速** / **67.3x 低速** |
-| `sum_neumaier` len 1024 | 1,294.83 ns | 645.90 ns (`neumaier_lanes4` native) | **32,835.95 ns** | **25.4x 低速** / **50.8x 低速** |
-| `sum_naive` len 16384 | 13,809.48 ns | 3,406.21 ns (`sum_lanes4` native) | **231,329.34 ns** | **16.8x 低速** / **67.9x 低速** |
-| `sum_neumaier` len 16384 | 20,399.62 ns | 10,487.93 ns (`neumaier_lanes4` native) | **559,082.84 ns** | **27.4x 低速** / **53.3x 低速** |
+| 題材・サイズ | `01-oracle`（通常） | `01-oracle`（最適化版） | `Vec::clone()` 単体 | `leanfran` 生成 Rust | 速度比（vs 通常 / vs 最適化版） |
+|---|---|---|---|---|---|
+| `poly_horner` deg 8 (`len=9`) | 4.99 ns | 2.56 ns (`horner_fma` native) | 6.42 ns (4.0%) | **160.41 ns** | **32.1x 低速** / **62.7x 低速** |
+| `poly_horner` deg 16 (`len=17`) | 9.23 ns | 8.55 ns (`horner_fma` native) | 7.66 ns (2.9%) | **266.70 ns** | **28.9x 低速** / **31.2x 低速** |
+| `poly_horner` deg 64 (`len=65`) | 67.38 ns | 32.98 ns (`horner_fma` native) | 12.37 ns (1.3%) | **945.26 ns** | **14.0x 低速** / **28.7x 低速** |
+| `poly_horner` deg 256 (`len=257`) | 390.73 ns | 180.01 ns (`horner_fma` native) | 34.83 ns (1.0%) | **3,599.76 ns** | **9.2x 低速** / **20.0x 低速** |
+| `sum_naive` len 64 | 30.12 ns | 6.58 ns (`sum_lanes4` native) | 12.18 ns (1.3%) | **931.53 ns** | **30.9x 低速** / **141.6x 低速** |
+| `sum_neumaier` len 64 | 79.78 ns | 51.35 ns (`neumaier_lanes4` native) | 12.18 ns (0.5%) | **2,260.74 ns** | **28.3x 低速** / **44.0x 低速** |
+| `sum_naive` len 1024 | 839.26 ns | 185.13 ns (`sum_lanes4` native) | 73.87 ns (0.6%) | **12,365.86 ns** | **14.7x 低速** / **66.8x 低速** |
+| `sum_neumaier` len 1024 | 1,294.83 ns | 645.90 ns (`neumaier_lanes4` native) | 73.87 ns (0.2%) | **32,840.43 ns** | **25.4x 低速** / **50.8x 低速** |
+| `sum_naive` len 16384 | 13,809.48 ns | 3,406.21 ns (`sum_lanes4` native) | 2,518.03 ns (1.2%) | **203,500.21 ns** | **14.7x 低速** / **59.7x 低速** |
+| `sum_neumaier` len 16384 | 20,399.62 ns | 10,487.93 ns (`neumaier_lanes4` native) | 2,518.03 ns (0.5%) | **531,702.10 ns** | **26.1x 低速** / **50.7x 低速** |
 
-> 注：`leanfran` の公開 API は `Vec<f64>` を値渡しで受け取るため、ベンチマーク呼び出し側で `clone()` のコストが含まれている。ただしそれを差し引いても、ループ内部の `rt::Obj` ボクシング／アンボクシング・参照カウント操作・毎ステップの `rt::check_pending_panic()` により桁違いのオーバーヘッドが生じる。
+> 注：`leanfran` の公開 API は `Vec<f64>` を値渡しで受け取るため、呼び出し側で `clone()` を呼んで計測した。別途 `Vec::clone()` 単体のベースラインを計測したところ、全体のわずか **0.2%〜4.0%** に過ぎず、**96.0%〜99.8%** がループ内部の `rt::Obj` ボクシング／アンボクシング・参照カウント操作・毎ステップの `rt::check_pending_panic()` に由来するオーバーヘッドであることを実測で確認した。
+> なお、ベンチマークは `std::time::Instant` による単発計測値（ウォームアップあり、環境依存の参考値）である。
 
 ## 保証範囲（4 区分）
 
