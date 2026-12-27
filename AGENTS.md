@@ -17,7 +17,7 @@ Read [README.ja.md](README.ja.md) (or [README.md](README.md)) first.
 
 ## Rules
 
-- **Do NOT access `../thole`**: keep this repository completely standalone.
+- **Keep this repository completely standalone**.
 - **Keep approaches isolated**: `01-oracle/`, `02-floatlib/`, `03-hax-aeneas/`, `04-lean-to-rust/`, and `05-kani/` should each stay self-contained so Lean, Rust, `hax`, `Charon`, `Aeneas`, and `Kani` versions do not conflict.
 - **Reference `common/` by relative path**: do not duplicate shared test vectors into each approach directory.
 - **No `sorry` in finished proofs**: document anything left unproved under **Assumed** or **Out of scope**.

@@ -2,9 +2,9 @@
 
 A hands-on comparison lab for pairing **pure Rust numerical computing (`f64`)** with **Lean 4 formal verification**.
 
-Goal: produce an honest **technical report** comparing multiple verification approaches on the **same standalone numerical subjects**, with **runtime performance and optimization freedom** (FMA, SIMD, operator reordering, accumulator unrolling, algorithm changes) as the primary evaluation axis. If another approach proves better, `thole` can adopt it later.
+Goal: produce an honest **technical report** comparing multiple verification approaches on the **same standalone numerical subjects**, with **runtime performance and optimization freedom** (FMA, SIMD, operator reordering, accumulator unrolling, algorithm changes) as the primary evaluation axis.
 
-> This lab is **standalone**: it does **not** access or modify `../thole`.
+> This lab is **standalone**.
 
 See [README.ja.md](README.ja.md) for the Japanese mirror.
 
