@@ -1,10 +1,8 @@
 # lean-rust-lab
 
-A hands-on comparison lab for pairing **pure Rust numerical computing (`f64`)** with **Lean 4 formal verification**.
+A hands-on comparison of approaches for pairing **pure Rust numerical computing (`f64`)** with **Lean 4 formal verification** on the same four numerical subjects.
 
-Goal: produce an honest **technical report** comparing multiple verification approaches on the **same standalone numerical subjects**, with **runtime performance and optimization freedom** (FMA, SIMD, operator reordering, accumulator unrolling, algorithm changes) as the primary evaluation axis.
-
-> This lab is **standalone**.
+The primary evaluation axes are **runtime performance** and **optimization freedom** (FMA, SIMD, operator reordering, accumulator unrolling, algorithm changes) while preserving rigor.
 
 See [README.ja.md](README.ja.md) for the Japanese mirror.
 
@@ -23,11 +21,11 @@ Each approach is compared on the following four numerical functions:
 |---|---|---|
 | [`01-oracle/`](01-oracle/) | **Baseline (oracle style)** | Hand-written Lean 4 spec & proofs + pure Rust + separate-process oracle (`bound` / invariant primary gate, selective `spec`) |
 | [`02-floatlib/`](02-floatlib/) | **Lean 4 + `FloatLib`** | Same split as `01-oracle`, replacing ad-hoc `f64` model & assumed roundoff bounds with `FloatLib` (`float_decide`, `interval`, `roundoff`) |
-| [`03-hax-aeneas/`](03-hax-aeneas/) | **Rust → Lean extraction** | Try both `cargo hax into lean` and `Charon` + `Aeneas` (optionally managed with `Keal`) |
-| [`04-lean-to-rust/`](04-lean-to-rust/) | **Lean 4 → pure Rust codegen** | Use **existing** tools to emit dependency-free pure Rust (`f64`) from Lean 4 (+ `FloatLib`) |
+| [`03-hax-aeneas/`](03-hax-aeneas/) | **Rust → Lean extraction** | Evaluates extraction with both `cargo hax into lean` and `Charon` + `Aeneas` |
+| [`04-lean-to-rust/`](04-lean-to-rust/) | **Lean 4 → pure Rust codegen** | Generates Rust (`f64`) code from Lean 4 using an existing tool (`leanfran v0.29.0`) |
 | [`05-kani/`](05-kani/) | **`Kani` (complement)** | Bounded model checking harnesses for `NaN` / `Inf` / underflow / no-panic properties |
 
-Shared reference values, negative tests, and benchmark inputs live in [`common/`](common/) and are referenced by relative path (no copying).
+Shared reference values, negative tests, and benchmark inputs live in [`common/`](common/).
 
 ## Comparison Matrix (Measured)
 
@@ -62,18 +60,16 @@ Each approach has different strengths and constraints depending on the verificat
 - **[`04-lean-to-rust/`](04-lean-to-rust/)**: Adds runtime dependencies and a 9–142× slowdown (`rt::Obj` boxing), making it unsuitable for hot loops, but it preserves Lean-side definitions and can fit non-critical paths that want to execute Lean code directly from Rust.
 - **[`05-kani/`](05-kani/)**: Integrates under `#[cfg(kani)]` without modifying production code, exhaustively checking all $2^{128}$ bit patterns of `sign_change` in 0.11s and verifying bounded panic freedom. Complements Lean proofs well for `f64` boundary conditions.
 
-## Guarantee Template
+## Guarantee Categories
 
-For every approach, record these four buckets explicitly:
+Each approach README organizes its guarantees into four buckets:
 
 - **Proved**: machine-checked by Lean (no `sorry`)
 - **Tested**: checked by oracle, `proptest`, or reference tests (not a proof)
 - **Assumed**: bounds or semantics assumed from literature / tooling
 - **Out of scope**: e.g., `NaN`, `Inf`, overflow, transcendental functions
 
-## Working Principles
+## Repository Notes
 
-- Keep each approach directory **independent** so toolchains do not conflict (Ubuntu workshop environment).
-- Subdirectory READMEs are written in **Japanese**.
-- Record **failures and friction honestly** (what refused to extract, where `f64` rounding broke a check, how long proofs took, which optimizations were blocked) — that is the primary output of this lab.
-- Include at least one **negative test** (deliberately broken result that must fail verification).
+- Each approach directory is **self-contained** so toolchains do not conflict.
+- Each subdirectory README (in Japanese) documents exact commands, versions, failures, blocked optimizations, and negative test results.
